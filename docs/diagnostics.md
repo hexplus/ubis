@@ -62,6 +62,10 @@ What stops the compiler cannot be ignored: these are the errors in `.ubis.css` f
 | UB0008 | warning | Unknown at-rule |
 | UB0009 | warning | A comment that [ignores findings](#ignoring-findings) and has no effect |
 | UB0010 | off | A comment that ignores findings without a reason |
+| UB0011 | warning / info | [Condition](#conditions-and-at-rules-ub0011-to-ub0014) of `@media`, `@container` or `@supports` that browsers do not understand. A note if a specification has it |
+| UB0012 | warning | Keyframe, or declaration in it, that browsers skip |
+| UB0013 | warning | At-rule that browsers ignore at this place, or with this name |
+| UB0014 | warning | `@property` that browsers skip, because something in it is missing or wrong |
 | UB1101 | error | Malformed or misplaced directive |
 | UB1102 | error | Unknown axis, value or slot |
 | UB1103 | error | Defined twice |
@@ -93,6 +97,7 @@ What stops the compiler cannot be ignored: these are the errors in `.ubis.css` f
 | UB3003 | warning | Selector that can never match |
 | UB3004 | info | Custom property not defined in the analyzed files |
 | UB3005 | warning | An `@import` that browsers ignore, for example because it comes after other rules |
+| UB3006 | info | Animation whose `@keyframes` is not in the analyzed files |
 | UB4001 | error / info | Two values of one axis on an element. A note if it takes two separate conditions |
 | UB4002 | warning / info | `axis:value` where the axis has no such value, or a class that resembles a modifier. The second is a warning if `externalCss` is set, otherwise a note |
 | UB4003 | warning | Modifier that is ambiguous here, or has no effect |
@@ -137,6 +142,34 @@ does not know that it cannot be here. Whether a number is in range is not checke
 property works in only one of the browsers is not reported.
 
 A mistake that is made in many places is reported once, with the first three.
+
+## Conditions and at-rules (UB0011 to UB0014)
+
+A browser that does not understand a condition skips what is in it, and nobody is told:
+
+```text
+$ ubis analyze app.css
+warning[UB0011]: no tested browser accepts `768` for `min-width`
+  --> app.css:1:20  @media (min-width: 768) {
+  note: this part is never true, and neither is its opposite
+  help: a length needs a unit: `768px`
+
+warning[UB0011]: `var(--md)` cannot be in a media query
+  --> app.css:4:20  @media (min-width: var(--md)) {
+  note: this part is never true, and neither is its opposite
+  help: custom properties belong to elements, and a media query to none; write the value itself
+```
+
+The same holds for `screen and(hover)`, `max-width: 100px` without parentheses, `and` next to `or`, and features
+that do not exist. What `@media` and `@container` can ask, and with which values, was asked of the three browsers too.
+Left alone are custom media (`(--narrow)`), features with a prefix, functions such as `calc()`, and conditions that
+another tool fills in.
+
+- **Keyframes** (UB0012) need `from`, `to` or a percentage from 0% to 100%. `!important` cannot be in them.
+- **At-rules in the wrong place** (UB0013), such as `@font-face` or `@keyframes` inside of a style rule, do nothing.
+  Neither do layers and keyframes with a name that cannot be one.
+- **`@property`** (UB0014) counts only if all of it is right: `syntax` as a string, `inherits`, and an `initial-value`
+  unless the syntax is `"*"`. Whether the initial value fits the syntax is not checked.
 
 ## Classes without effect (UB5001)
 

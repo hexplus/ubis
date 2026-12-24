@@ -52,6 +52,26 @@ pub const CODES: &[Code] = &[
         Info,
         "A comment that ignores findings without a reason",
     ),
+    code(
+        "UB0011",
+        Warning,
+        "Condition of `@media`, `@container` or `@supports` that browsers do not understand. A note if a specification has it",
+    ),
+    code(
+        "UB0012",
+        Warning,
+        "Keyframe, or declaration in it, that browsers skip",
+    ),
+    code(
+        "UB0013",
+        Warning,
+        "At-rule that browsers ignore at this place, or with this name",
+    ),
+    code(
+        "UB0014",
+        Warning,
+        "`@property` that browsers skip, because something in it is missing or wrong",
+    ),
     code("UB1101", Error, "Malformed or misplaced directive"),
     code("UB1102", Error, "Unknown axis, value or slot"),
     code("UB1103", Error, "Defined twice"),
@@ -158,6 +178,11 @@ pub const CODES: &[Code] = &[
         "UB3005",
         Warning,
         "An `@import` that browsers ignore, for example because it comes after other rules",
+    ),
+    code(
+        "UB3006",
+        Info,
+        "Animation whose `@keyframes` is not in the analyzed files",
     ),
     code("UB4001", Error, "Two values of one axis on an element"),
     code(

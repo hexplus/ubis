@@ -9,6 +9,7 @@ use crate::validity_data::{
     AT_RULES, COLORS, FUNCTIONS, KNOWN, PROPERTIES, PSEUDO_CLASSES, PSEUDO_ELEMENTS, SPECIFIED,
     SPECIFIED_PSEUDOS, UNITS, WIDE, WORDS,
 };
+use crate::{at_rules, conditions};
 use std::collections::HashMap;
 use ubis_cascade::Tri;
 use ubis_cascade::property::write_set;
@@ -47,6 +48,7 @@ struct Checker<'a> {
     seen: HashMap<String, usize>,
     /// In a recipe, where the compiler reports selectors it cannot read.
     recipe: bool,
+    keyframe: bool,
 }
 
 /// Properties, values and selectors in style rules, and names of at-rules.
@@ -59,6 +61,7 @@ pub fn check(source: usize, src: &str, sheet: &Sheet, ours: &[&str], out: &mut V
         found: Vec::new(),
         seen: HashMap::new(),
         recipe: false,
+        keyframe: false,
     };
     c.items(&sheet.items, Place::Rules, ours, &mut Vec::new());
     out.extend(c.found);
@@ -82,6 +85,10 @@ impl<'a> Checker<'a> {
         for item in items {
             match item {
                 Item::Declaration(d) if place == Place::Style => {
+                    if self.keyframe && d.important {
+                        let p = at_rules::important(&d.name, d.span);
+                        self.problems(vec![p]);
+                    }
                     let asked = |t: &&str| t.to_ascii_lowercase().contains(&d.name);
                     if !d.name.starts_with("--") && !tested.iter().any(asked) {
                         self.declaration(d);
@@ -95,14 +102,28 @@ impl<'a> Checker<'a> {
                     if matches!(place, Place::Rules | Place::Style) && !broken {
                         self.selector(r.prelude, place == Place::Style);
                     }
+                    let outer = self.keyframe;
+                    if place == Place::Keyframes && !broken {
+                        self.keyframe = true;
+                        let p = at_rules::keyframe(r.prelude, self.src);
+                        self.problems(p.into_iter().collect());
+                    }
                     let inner = match place {
                         Place::Other => Place::Other,
                         _ => Place::Style,
                     };
                     self.items(&r.items, inner, ours, tested);
+                    self.keyframe = outer;
                 }
                 Item::At(r) => {
                     let name = r.name.as_str();
+                    if matches!(place, Place::Rules | Place::Style) {
+                        let text = r.prelude.of(self.src);
+                        self.problems(conditions::check(name, text, r.prelude.start));
+                        // A recipe has rules of its own for this.
+                        let styled = place == Place::Style && !self.recipe;
+                        self.problems(at_rules::check(r, styled, self.src));
+                    }
                     let inner = match name {
                         "supports" => {
                             tested.push(r.prelude.of(self.src));
@@ -253,25 +274,44 @@ impl<'a> Checker<'a> {
         let value = normalize(d.value.of(self.src));
         let span = problem.span.unwrap_or(d.span);
         self.report(format!("{}:{value}", d.name), span, || {
-            let mut x = Diagnostic::new(
-                problem.code,
-                Severity::Warning,
-                problem.message,
-                source,
-                span,
-            );
-            if !problem.certain {
-                x = x.possible();
-            }
-            if let Some((wrong, right)) = &problem.typo {
-                x = near(x, wrong, right.iter().copied());
-            }
-            if let (Some(h), None) = (problem.help, &x.help) {
-                x = x.help(h);
-            }
-            x.note("browsers skip this declaration")
+            problem
+                .diagnostic(source, span)
+                .note("browsers skip this declaration")
         });
     }
+
+    fn problems(&mut self, problems: Vec<Problem>) {
+        let source = self.source;
+        for p in problems {
+            let span = p.span.unwrap_or_default();
+            self.report(format!("{} {}", p.code, p.message), span, || {
+                p.diagnostic(source, span)
+            });
+        }
+    }
+}
+
+/// A word of `animation` that is not the name of one.
+pub(crate) fn animation_word(word: &str) -> bool {
+    let word = word.to_ascii_lowercase();
+    let longhands = [
+        "animation-timing-function",
+        "animation-direction",
+        "animation-fill-mode",
+        "animation-iteration-count",
+        "animation-play-state",
+        "animation-timeline",
+        "animation-composition",
+    ];
+    WIDE.contains(&word.as_str())
+        || word == "none"
+        || longhands.iter().any(|p| {
+            PROPERTIES.binary_search_by_key(p, |x| x.0).is_ok_and(|i| {
+                WORDS[PROPERTIES[i].2 as usize]
+                    .split(' ')
+                    .any(|w| w == word)
+            })
+        })
 }
 
 /// Do browsers take this declaration? `No` follows from the grammar of CSS,
@@ -311,16 +351,47 @@ fn near<'k>(d: Diagnostic, name: &str, known: impl Iterator<Item = &'k str>) -> 
     suggest(d, name, known)
 }
 
-struct Problem {
-    code: &'static str,
-    message: String,
+pub(crate) struct Problem {
+    pub code: &'static str,
+    pub message: String,
     /// Follows from the grammar of CSS, and not from what browsers know.
-    certain: bool,
+    pub certain: bool,
     /// `None` for the whole declaration.
-    span: Option<Span>,
+    pub span: Option<Span>,
     /// The wrong word, and those that could have been meant.
-    typo: Option<(String, Vec<&'static str>)>,
-    help: Option<String>,
+    pub typo: Option<(String, Vec<&'static str>)>,
+    pub help: Option<String>,
+    /// A specification has it, so that a newer browser may.
+    pub planned: bool,
+    /// What follows from it.
+    pub note: Option<&'static str>,
+}
+
+impl Problem {
+    fn diagnostic(self, source: usize, span: Span) -> Diagnostic {
+        let severity = if self.planned {
+            Severity::Info
+        } else {
+            Severity::Warning
+        };
+        let mut x = Diagnostic::new(self.code, severity, self.message, source, span);
+        if !self.certain {
+            x = x.possible();
+        }
+        if let Some((wrong, right)) = &self.typo {
+            x = near(x, wrong, right.iter().copied());
+        }
+        if let (Some(h), None) = (self.help, &x.help) {
+            x = x.help(h);
+        }
+        if let Some(n) = self.note {
+            x = x.note(n);
+        }
+        if self.planned {
+            x = x.note("it is in a specification, so a newer browser may have it");
+        }
+        x
+    }
 }
 
 fn problem(code: &'static str, message: String) -> Problem {
@@ -331,6 +402,8 @@ fn problem(code: &'static str, message: String) -> Problem {
         span: None,
         typo: None,
         help: None,
+        planned: false,
+        note: None,
     }
 }
 

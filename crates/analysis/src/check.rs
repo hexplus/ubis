@@ -1,6 +1,6 @@
 //! Diagnostics for ordinary CSS files.
 
-use crate::diagnostic::{Diagnostic, Severity, Source};
+use crate::diagnostic::{Diagnostic, Severity, Source, suggest};
 use crate::imports::{Linked, link};
 use crate::ir::{IGNORED, Ir, build_imported};
 use crate::suppress::{Severities, apply};
@@ -10,7 +10,7 @@ use ubis_cascade::Tri;
 use ubis_cascade::precedence::Criterion;
 use ubis_cascade::property::{overlap, write_set};
 use ubis_cascade::selector::satisfiable;
-use ubis_syntax::{Item, Kind, Sheet};
+use ubis_syntax::{Item, Kind, Sheet, lex};
 
 pub struct Report {
     pub ir: Ir,
@@ -50,6 +50,7 @@ pub fn analyze_linked(linked: &Linked, levels: &Severities) -> Report {
     never_matches(&ir, &mut diagnostics);
     repeated(&ir, &mut diagnostics);
     undefined_vars(&ir, linked, &mut diagnostics);
+    undefined_animations(&ir, linked, &mut diagnostics);
     ignored_imports(&ir, &mut diagnostics);
     // A file can be imported in several places.
     let mut seen = BTreeSet::new();
@@ -214,6 +215,72 @@ fn ignored_imports(ir: &Ir, out: &mut Vec<Diagnostic>) {
     }
 }
 
+/// Animations by a name that no `@keyframes` has.
+fn undefined_animations(ir: &Ir, linked: &Linked, out: &mut Vec<Diagnostic>) {
+    fn names(src: &str, items: &[Item], out: &mut BTreeSet<String>) {
+        for item in items {
+            match item {
+                Item::At(r) if r.name.ends_with("keyframes") => {
+                    let name = lex(r.prelude.of(src)).tokens.into_iter();
+                    out.extend(name.filter_map(|t| match t.kind {
+                        Kind::Ident(n) | Kind::String(n) => Some(n),
+                        _ => None,
+                    }));
+                }
+                Item::At(r) => names(src, &r.items, out),
+                Item::Style(r) => names(src, &r.items, out),
+                _ => {}
+            }
+        }
+    }
+    let mut defined = BTreeSet::new();
+    for (s, sheet) in linked.sources.iter().zip(&linked.sheets) {
+        names(&s.text, &sheet.items, &mut defined);
+    }
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    let mut places = BTreeSet::new();
+    for d in &ir.decls {
+        if d.name != "animation" && d.name != "animation-name" {
+            continue;
+        }
+        let source = ir.rule_of(d).source;
+        let mut depth = 0;
+        for t in lex(&d.value).tokens {
+            let name = match t.kind {
+                Kind::Function(_) | Kind::Open(_) => {
+                    depth += 1;
+                    continue;
+                }
+                Kind::Close(_) => {
+                    depth -= 1;
+                    continue;
+                }
+                Kind::Ident(n) | Kind::String(n) if depth == 0 => n,
+                _ => continue,
+            };
+            // Vendors have names of their own, and words of the shorthand are none.
+            if validity::accepted("animation-name", &name) != Tri::Yes
+                || validity::animation_word(&name)
+                || name.starts_with('-')
+                || defined.contains(&name)
+                || !places.insert((source, d.span.start, name.clone()))
+            {
+                continue;
+            }
+            if let Some(&i) = seen.get(&name) {
+                out[i].also(source, d.span, "used here too");
+                continue;
+            }
+            seen.insert(name.clone(), out.len());
+            let m = format!("no `@keyframes {name}` is in the analyzed files");
+            let x = Diagnostic::new("UB3006", Severity::Info, m, source, d.span)
+                .possible()
+                .note("without it nothing is animated. It may be in another stylesheet or in a script");
+            out.push(suggest(x, &name, defined.iter().map(String::as_str)));
+        }
+    }
+}
+
 fn undefined_vars(ir: &Ir, linked: &Linked, out: &mut Vec<Diagnostic>) {
     let mut defined: BTreeSet<&str> = ir
         .decls
@@ -339,6 +406,8 @@ mod tests {
         assert_eq!(codes(".a:not(.a){color:red}"), ["UB3003"]);
         assert_eq!(codes(".a{color:var(--x)}"), ["UB3004"]);
         assert_eq!(codes(".a{oops}"), ["UB0001"]);
+        assert_eq!(codes(".a{animation: 1s fadein}"), ["UB3006"]);
+        assert_eq!(codes("@keyframes x{} .a{animation-name: x, y}"), ["UB3006"]);
     }
 
     #[test]
@@ -351,6 +420,8 @@ mod tests {
             ".a{color:red} .a{color:red!important}",     // importance
             ".a{color:var(--x,red)}",
             ".a{&:hover{color:red}} .b{&:hover{color:red}}", // different parents
+            "@media print{@keyframes in{}} .a{animation: in 1s ease-in-out infinite, none}",
+            ".a{animation-name: var(--x, a); animation: -x-y 1s cubic-bezier(0, 0, 1, 1)}",
             "@property --x{syntax:'*';inherits:false} .a{color:var(--x)}",
         ] {
             assert_eq!(codes(ok), Vec::<&str>::new(), "{ok}");

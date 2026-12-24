@@ -10,7 +10,7 @@
 | Tokens, themes, recipes, axes, compound variants, slots and their variants, composition | Yes |
 | Native CSS, source map, manifest, TypeScript declarations | Yes |
 | Variants as classes, namespace, legacy attributes | Yes |
-| Properties, values, units and selectors that no browser accepts | Yes; compared with browsers on random declarations, and tried on published stylesheets. Not every mistake is noticed |
+| Properties, values, units, selectors, conditions and at-rules that no browser accepts | Yes; compared with browsers on random ones, and tried on published stylesheets. Not every mistake is noticed |
 | Checking any [project](checking.md) without configuration | Yes; tried on ten public ones. Classes without effect are compared with browsers on random pages |
 | Checking classes in markup | Yes, with conditions; variables are not followed |
 | Ignoring findings, severity for a project, SARIF | Yes |

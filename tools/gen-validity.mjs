@@ -37,7 +37,15 @@ const KINDS = {
   zero: ["0"],
 };
 
-const probe = ({ words, maybe, parts, pseudos, KINDS }) => {
+// The same for features of media and containers. The order is that of the
+// constants in conditions.rs.
+const TAKES = { number: "1", length: "1px", zero: "0", ratio: "1 / 2", resolution: "2dppx" };
+const features = (name) => {
+  const own = atRules.find((a) => a.name === `@${name}`).descriptors.map((d) => d.name).filter((n) => n !== "fallback");
+  return [...own, ...own.flatMap((n) => ["min", "max"].map((m) => (n.startsWith("-webkit-") ? n.replace("-webkit-", `-webkit-${m}-`) : `${m}-${n}`)))];
+};
+
+const probe = ({ words, maybe, parts, pseudos, KINDS, TAKES, media, container }) => {
   const el = document.createElement("div");
   const names = new Set();
   for (const key in el.style) {
@@ -67,14 +75,36 @@ const probe = ({ words, maybe, parts, pseudos, KINDS }) => {
   const inside = ["", "(a)", "(2n)", "(ltr)", "(en)", "(*)", "(1)", "(select)"];
   const after = (colons) => pseudos.filter((n) => inside.some((i) => CSS.supports(`selector(${colons}${n}${i})`)));
   const units = maybe.filter((w) => ["width", "transition-duration", "rotate", "grid-template-rows"].some((p) => CSS.supports(p, `1${w}`)));
-  return { out, partners: [...partners], units, classes: after(":"), elements: after("::") };
+  // What is not understood is neither true nor false.
+  document.body.innerHTML = "<div style='container-type: size; width: 9px; height: 9px'><i></i></div><style></style>";
+  const [inner, style] = [document.querySelector("i"), document.querySelector("style")];
+  const asked = {
+    media: (q) => matchMedia(q).matches || matchMedia(`not (${q})`).matches,
+    container: (q) => {
+      style.textContent = `@container (${q}) { i { order: 1 } } @container not (${q}) { i { order: 2 } }`;
+      return getComputedStyle(inner).order !== "0";
+    },
+  };
+  const conditions = Object.fromEntries(
+    Object.entries({ media, container }).map(([at, names]) => {
+      const ok = asked[at];
+      const list = names.map((n) => {
+        const takes = Object.keys(TAKES).filter((k) => ok(`(${n}: ${TAKES[k]})`));
+        if (ok(`(${n})`)) takes.push("alone");
+        if (Object.values(TAKES).some((v) => ok(`(${n} > ${v})`))) takes.push("range");
+        return [n, takes, takes.length ? words.filter((w) => ok(`(${n}: ${w})`)) : []];
+      });
+      return [at, list.filter((l) => l[1].length)];
+    }),
+  );
+  return { conditions, out, partners: [...partners], units, classes: after(":"), elements: after("::") };
 };
 
 const results = await Promise.all(
   [chromium, firefox, webkit].map(async (type) => {
     const browser = await type.launch();
     const page = await browser.newPage();
-    const data = await page.evaluate(probe, { words, maybe, parts, pseudos, KINDS });
+    const data = await page.evaluate(probe, { words, maybe, parts, pseudos, KINDS, TAKES, media: features("media"), container: features("container") });
     const label = `${type.name()} ${browser.version()}`;
     await browser.close();
     return { label, ...data };
@@ -113,6 +143,17 @@ const rows = [...table].sort((a, b) => byName(a[0], b[0])).map(([p, e]) => {
   const more = (e.names ? 1 << 10 : 0) | (e.lengths ? 1 << 11 : 0);
   return `    (${JSON.stringify(p)}, ${flags | more}, ${lists.indexOf(text)}),`;
 });
+const conditions = (at) => {
+  const all = new Map();
+  for (const [n, takes, own] of results.flatMap((r) => r.conditions[at])) {
+    const e = all.get(n) ?? { takes: new Set(), own: new Set() };
+    takes.forEach((t) => e.takes.add(t));
+    own.forEach((w) => e.own.add(w));
+    all.set(n, e);
+  }
+  const flags = (e) => [...Object.keys(TAKES), "alone", "range"].reduce((n, k, i) => n | (e.takes.has(k) ? 1 << i : 0), 0);
+  return [...all].sort((a, b) => byName(a[0], b[0])).map(([n, e]) => `    (${JSON.stringify(n)}, ${flags(e)}, ${JSON.stringify([...e.own].sort(byName).join(" "))}),`).join("\n");
+};
 const list = (name, doc, items) => `/// ${doc}\n#[rustfmt::skip]\npub static ${name}: &[&str] = &[${[...new Set(items)].sort(byName).map((i) => JSON.stringify(i)).join(", ")}];\n`;
 
 writeFileSync(
@@ -142,6 +183,20 @@ ${list("PSEUDO_CLASSES", "Names after one colon that a browser knows.", results.
 ${list("PSEUDO_ELEMENTS", "Names after two colons that a browser knows.", results.flatMap((r) => r.elements))}
 ${list("SPECIFIED_PSEUDOS", "Names after colons that a specification has, but none of the browsers.", selectors.map((s) => s.name.replace(/^:+|\(.*$/g, "")).filter((n) => /^[a-z]/.test(n) && !results.some((r) => r.classes.includes(n) || r.elements.includes(n))))}
 ${list("AT_RULES", "At-rules in the specifications, and in browsers before.", [...atRules.map((a) => a.name), ...Object.keys(atrules)].map((n) => n.replace("@", "")).filter((n) => !n.startsWith("-")))}
+/// Features of media queries, what they take (see \`conditions.rs\`), and their
+/// keywords.
+#[rustfmt::skip]
+pub static MEDIA: &[(&str, u16, &str)] = &[
+${conditions("media")}
+];
+
+/// The same for \`@container\`.
+#[rustfmt::skip]
+pub static CONTAINER: &[(&str, u16, &str)] = &[
+${conditions("container")}
+];
+
+${list("SPECIFIED_FEATURES", "Features of media queries that a specification has, but none of the browsers.", features("media").filter((n) => !results.some((r) => r.conditions.media.some((m) => m[0] === n))))}
 ${list("SPECIFIED", "Properties that a specification has, but none of the browsers.", specified.filter((n) => !table.has(n)))}`,
 );
 console.log(results.map((r) => `${r.label}: ${Object.keys(r.out).length}`).join("\n"));

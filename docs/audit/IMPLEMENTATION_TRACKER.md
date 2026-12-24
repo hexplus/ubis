@@ -19,7 +19,7 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 | [C5](#c5-findings-can-be-suppressed) | P0 | Findings can be suppressed | | VERIFIED |
 | [U1](#u1-check-any-project) | P0 | `ubis check` for any project | C4 | VERIFIED |
 | [U2](#u2-classes-without-effect) | P0 | Classes without effect | U1 | VERIFIED |
-| [U3](#u3-validation-beyond-declarations) | P0 | Validation beyond declarations | C2 | NOT_STARTED |
+| [U3](#u3-validation-beyond-declarations) | P0 | Validation beyond declarations | C2 | VERIFIED |
 | [X1](#x1-corrections) | P0 | `ubis fix` | U1 | NOT_STARTED |
 | [P1](#p1-explain-any-page) | P1 | `explain` for any page | | NOT_STARTED |
 | [I1](#i1-only-new-findings) | P1 | Only new findings fail in CI | U1 | NOT_STARTED |
@@ -66,11 +66,15 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 ## U3: Validation beyond declarations
 
 - **Description:** Media and container queries, `@supports`, selectors of keyframes, `@property`, at-rules in the wrong
-  place, animations that no `@keyframes` defines.
+  place (UB0011 to UB0014), and animations that no `@keyframes` defines (UB3006).
 - **Accepted when:** nothing that a tested browser accepts is reported.
-- **Source:** `crates/analysis/src/validity.rs`
-- **Tests, evidence:** none yet.
-- **Remaining:** everything.
+- **Source:** `crates/analysis/src/conditions.rs`, `at_rules.rs`, `check.rs`; `tools/gen-validity.mjs`
+- **Tests:** `tests/browser/conditions.test.mjs`; the tests in `conditions.rs` and `check.rs`
+- **Evidence:** About 24,000 random conditions, keyframes and at-rules in each run, with six seeds: none that a browser
+  understands was reported. Of the media queries that none understands, about 95% are reported. No finding in the published
+  packages that were tried.
+- **Remaining:** The initial value of `@property` is not compared with its syntax. Descriptors of `@font-face` and `@page`
+  are not checked. There are no targets for browsers: a feature that one of the three has is accepted.
 
 ## X1: Corrections
 

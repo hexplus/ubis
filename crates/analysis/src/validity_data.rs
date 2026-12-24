@@ -1165,6 +1165,94 @@ pub static SPECIFIED_PSEUDOS: &[&str] = &["animated-image", "blank", "clear-icon
 #[rustfmt::skip]
 pub static AT_RULES: &[&str] = &["annotation", "apply", "bottom-center", "bottom-left", "bottom-left-corner", "bottom-right", "bottom-right-corner", "character-variant", "charset", "color-profile", "container", "contents", "counter-style", "custom-media", "custom-selector", "document", "else", "environment-map", "font-face", "font-feature-values", "font-features-values", "font-palette-values", "function", "import", "keyframes", "layer", "left-bottom", "left-middle", "left-top", "location", "media", "mixin", "namespace", "navigation", "ornaments", "page", "position-try", "private", "property", "right-bottom", "right-middle", "right-top", "scope", "starting-style", "styleset", "stylistic", "supports", "supports-condition", "swash", "top-center", "top-left", "top-left-corner", "top-right", "top-right-corner", "view-transition", "when"];
 
+/// Features of media queries, what they take (see `conditions.rs`), and their
+/// keywords.
+#[rustfmt::skip]
+pub static MEDIA: &[(&str, u16, &str)] = &[
+    ("-webkit-device-pixel-ratio", 101, ""),
+    ("-webkit-max-device-pixel-ratio", 5, ""),
+    ("-webkit-min-device-pixel-ratio", 5, ""),
+    ("-webkit-transform-3d", 37, ""),
+    ("any-hover", 32, "hover none"),
+    ("any-pointer", 32, "coarse fine none"),
+    ("aspect-ratio", 127, ""),
+    ("color", 101, ""),
+    ("color-gamut", 32, "p3 rec2020 srgb"),
+    ("color-index", 101, ""),
+    ("device-aspect-ratio", 127, ""),
+    ("device-height", 102, ""),
+    ("device-width", 102, ""),
+    ("display-mode", 32, "browser fullscreen minimal-ui picture-in-picture standalone"),
+    ("dynamic-range", 32, "high standard"),
+    ("forced-colors", 32, "active none"),
+    ("grid", 37, ""),
+    ("height", 102, ""),
+    ("horizontal-viewport-segments", 101, ""),
+    ("hover", 32, "hover none"),
+    ("inverted-colors", 32, "inverted none"),
+    ("max-aspect-ratio", 31, ""),
+    ("max-color", 5, ""),
+    ("max-color-index", 5, ""),
+    ("max-device-aspect-ratio", 31, ""),
+    ("max-device-height", 6, ""),
+    ("max-device-width", 6, ""),
+    ("max-height", 6, ""),
+    ("max-monochrome", 5, ""),
+    ("max-resolution", 16, ""),
+    ("max-width", 6, ""),
+    ("min-aspect-ratio", 31, ""),
+    ("min-color", 5, ""),
+    ("min-color-index", 5, ""),
+    ("min-device-aspect-ratio", 31, ""),
+    ("min-device-height", 6, ""),
+    ("min-device-width", 6, ""),
+    ("min-height", 6, ""),
+    ("min-monochrome", 5, ""),
+    ("min-resolution", 16, ""),
+    ("min-width", 6, ""),
+    ("monochrome", 101, ""),
+    ("orientation", 32, "landscape portrait"),
+    ("overflow-block", 32, "none paged scroll"),
+    ("overflow-inline", 32, "none scroll"),
+    ("pointer", 32, "coarse fine none"),
+    ("prefers-color-scheme", 32, "dark light"),
+    ("prefers-contrast", 32, "custom less more no-preference"),
+    ("prefers-reduced-motion", 32, "no-preference reduce"),
+    ("prefers-reduced-transparency", 32, "no-preference reduce"),
+    ("resolution", 112, ""),
+    ("scan", 32, "interlace progressive"),
+    ("scripting", 32, "enabled initial-only none"),
+    ("update", 32, "fast none slow"),
+    ("vertical-viewport-segments", 101, ""),
+    ("video-dynamic-range", 32, "high standard"),
+    ("width", 102, ""),
+];
+
+/// The same for `@container`.
+#[rustfmt::skip]
+pub static CONTAINER: &[(&str, u16, &str)] = &[
+    ("aspect-ratio", 127, ""),
+    ("block-size", 102, ""),
+    ("height", 102, ""),
+    ("inline-size", 102, ""),
+    ("max-aspect-ratio", 31, ""),
+    ("max-block-size", 6, ""),
+    ("max-height", 6, ""),
+    ("max-inline-size", 6, ""),
+    ("max-width", 6, ""),
+    ("min-aspect-ratio", 31, ""),
+    ("min-block-size", 6, ""),
+    ("min-height", 6, ""),
+    ("min-inline-size", 6, ""),
+    ("min-width", 6, ""),
+    ("orientation", 32, "landscape portrait"),
+    ("width", 102, ""),
+];
+
+/// Features of media queries that a specification has, but none of the browsers.
+#[rustfmt::skip]
+pub static SPECIFIED_FEATURES: &[&str] = &["-webkit-max-transform-3d", "-webkit-min-transform-3d", "display-state", "environment-blending", "front-limit", "max-any-hover", "max-any-pointer", "max-color-gamut", "max-display-mode", "max-display-state", "max-dynamic-range", "max-environment-blending", "max-forced-colors", "max-front-limit", "max-grid", "max-horizontal-viewport-segments", "max-hover", "max-inverted-colors", "max-nav-controls", "max-orientation", "max-overflow-block", "max-overflow-inline", "max-pointer", "max-prefers-bold-text", "max-prefers-color-scheme", "max-prefers-contrast", "max-prefers-reduced-data", "max-prefers-reduced-motion", "max-prefers-reduced-transparency", "max-resizable", "max-scan", "max-scripting", "max-shape", "max-ua-color-scheme", "max-update", "max-vertical-viewport-segments", "max-video-color-gamut", "max-video-dynamic-range", "min-any-hover", "min-any-pointer", "min-color-gamut", "min-display-mode", "min-display-state", "min-dynamic-range", "min-environment-blending", "min-forced-colors", "min-front-limit", "min-grid", "min-horizontal-viewport-segments", "min-hover", "min-inverted-colors", "min-nav-controls", "min-orientation", "min-overflow-block", "min-overflow-inline", "min-pointer", "min-prefers-bold-text", "min-prefers-color-scheme", "min-prefers-contrast", "min-prefers-reduced-data", "min-prefers-reduced-motion", "min-prefers-reduced-transparency", "min-resizable", "min-scan", "min-scripting", "min-shape", "min-ua-color-scheme", "min-update", "min-vertical-viewport-segments", "min-video-color-gamut", "min-video-dynamic-range", "nav-controls", "prefers-bold-text", "prefers-reduced-data", "resizable", "shape", "ua-color-scheme", "video-color-gamut"];
+
 /// Properties that a specification has, but none of the browsers.
 #[rustfmt::skip]
 pub static SPECIFIED: &[&str] = &["animation-delay-end", "animation-delay-start", "animation-range-center", "background-position-block", "background-position-inline", "background-repeat-block", "background-repeat-inline", "background-repeat-x", "background-repeat-y", "block-step", "block-step-align", "block-step-insert", "block-step-round", "block-step-size", "bookmark-label", "bookmark-level", "bookmark-state", "border-block-clip", "border-block-end-clip", "border-block-start-clip", "border-bottom-clip", "border-boundary", "border-clip", "border-inline-clip", "border-inline-end-clip", "border-inline-start-clip", "border-left-clip", "border-limit", "border-right-clip", "border-top-clip", "box-shadow-blur", "box-shadow-color", "box-shadow-offset", "box-shadow-position", "box-shadow-spread", "box-snap", "caret", "copy-into", "cue", "cue-after", "cue-before", "environment", "environment-intensity", "environment-map", "environment-rotate", "event-trigger", "event-trigger-name", "event-trigger-source", "fill-break", "fill-color", "fill-image", "fill-origin", "fill-position", "fill-repeat", "fill-size", "float-defer", "float-offset", "float-reference", "flow-from", "flow-into", "footnote-display", "footnote-policy", "front-limit", "hyphenate-limit-last", "hyphenate-limit-zone", "image-animation", "image-resolution", "initial-letter-align", "initial-letter-wrap", "inline-sizing", "input-security", "inset-back", "inset-bottom", "inset-front", "inset-left", "inset-right", "inset-top", "line-fit-edge", "line-grid", "line-height-step", "line-padding", "line-snap", "margin-break", "marker-side", "mask-border-mode", "max-size", "min-intrinsic-sizing", "min-size", "nav-down", "nav-left", "nav-right", "nav-up", "overflow-clip-margin-block", "overflow-clip-margin-block-end", "overflow-clip-margin-block-start", "overflow-clip-margin-bottom", "overflow-clip-margin-inline", "overflow-clip-margin-inline-end", "overflow-clip-margin-inline-start", "overflow-clip-margin-left", "overflow-clip-margin-right", "overflow-clip-margin-top", "overscroll-container-type", "path-length", "pause", "pause-after", "pause-before", "pointer-timeline", "pointer-timeline-axis", "pointer-timeline-name", "portal-action", "portal-stage", "portal-transform", "position-context", "region-fragment", "rest", "rest-after", "rest-before", "ruby-merge", "shape-inside", "shape-padding", "slider-orientation", "spatial", "spatial-navigation-action", "spatial-navigation-contain", "spatial-navigation-function", "string-set", "stroke-align", "stroke-alignment", "stroke-break", "stroke-dash-corner", "stroke-dash-justify", "stroke-dashadjust", "stroke-dashcorner", "stroke-image", "stroke-origin", "stroke-position", "stroke-repeat", "stroke-size", "text-align-all", "text-autospace-size", "text-decoration-skip-box", "text-decoration-skip-self", "text-decoration-skip-spaces", "text-emphasis-skip", "text-group-align", "text-spacing", "timeline-trigger-range", "voice-balance", "voice-duration", "voice-family", "voice-pitch", "voice-range", "voice-rate", "voice-stress", "voice-volume", "word-space-transform", "wrap-after", "wrap-before", "wrap-flow", "wrap-through", "z-align-items", "z-align-self"];

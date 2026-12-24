@@ -55,8 +55,8 @@ At-rules and names that only another tool understands, such as `@apply`, `:globa
 
 | | |
 | --- | --- |
-| Names and values that browsers discard | [UB0001 to UB0008](diagnostics.md#names-and-values-ub0004-to-ub0008) |
-| Rules that repeat, never match, or use what is not defined | [UB3001 to UB3005](diagnostics.md#all-codes) |
+| Names, values, conditions and at-rules that browsers discard | [UB0001 to UB0014](diagnostics.md#all-codes) |
+| Rules that repeat, never match, or use what is not defined | [UB3001 to UB3006](diagnostics.md#all-codes) |
 | Classes that do nothing on an element | [UB5001](diagnostics.md#classes-without-effect-ub5001) |
 | Wrong use of recipes | [UB4001 to UB4007](diagnostics.md#markup-ub4001-to-ub4007) |
 
