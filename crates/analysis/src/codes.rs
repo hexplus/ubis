@@ -182,6 +182,11 @@ pub const CODES: &[Code] = &[
         Warning,
         "With `split`, one element has classes from two files that set the same property",
     ),
+    code(
+        "UB5001",
+        Warning,
+        "A class that does nothing on an element, because its other classes set the same properties and win",
+    ),
 ];
 
 pub fn find(id: &str) -> Option<&'static Code> {

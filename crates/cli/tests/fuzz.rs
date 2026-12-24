@@ -13,6 +13,8 @@ use ubis_analysis::page::Page;
 use ubis_analysis::{check, ir};
 use ubis_compiler::{Options, Prune, Source, Stylesheets, check_markup, check_split, compile};
 use ubis_optimizer::{optimize, validate};
+use ubis_project::discover::Found;
+use ubis_project::{Config, site};
 use ubis_syntax::{Environment, Item, Kind, Token, lex, parse};
 
 struct Random(u64);
@@ -142,6 +144,12 @@ const PIECES: &[&str] = &[
     "class=\"a {",
     "className={`a ${",
     "<style>",
+    "<style lang=\"scss\">",
+    "<p style=\"top:0\">",
+    "style='",
+    "<p class=\"a b btn\">",
+    "@apply a;",
+    ":global(.a)",
     "</style>",
     "<",
     "=",
@@ -277,6 +285,21 @@ fn check_all(src: &str) {
         queried_styles(&ir, &page);
         explain_in(&ir, page, "color").answer();
     }
+    // A project with the input as every kind of file.
+    let ours = Source {
+        path: "y.css".into(),
+        text: ".a{top:0} .b{top:1px} .btn{top:2px;color:red}".into(),
+    };
+    let found = Found {
+        css: vec![source("x.css"), ours],
+        markup: ["x.html", "x.vue", "x.svelte", "x.tsx"].map(source).into(),
+        ..Found::default()
+    };
+    let site = site::check(found, &Config::default()).unwrap();
+    for d in &site.diagnostics {
+        d.render(&site.sources);
+    }
+
     // Imported from itself, whatever the address.
     let read = |from: &str, _: &str| (from.len() < 3).then(|| source(&format!("{from}x")));
     let linked = link(vec![source("x")], &read);

@@ -4,6 +4,7 @@
 pub mod check;
 pub mod codes;
 pub mod diagnostic;
+pub mod effects;
 pub mod explain;
 pub mod imports;
 pub mod ir;

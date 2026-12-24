@@ -427,7 +427,10 @@ version = "0.1.0"
 dependencies = [
  "serde_json",
  "ubis-analysis",
+ "ubis-cascade",
  "ubis-compiler",
+ "ubis-markup",
+ "ubis-syntax",
 ]
 
 [[package]]

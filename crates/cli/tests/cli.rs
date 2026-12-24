@@ -998,3 +998,103 @@ fn run_with_space(d: &Dir, args: &[&str]) -> String {
     let out = c.args(args).current_dir(&d.0).output().unwrap();
     String::from_utf8(out.stdout).unwrap()
 }
+
+#[test]
+fn any_project_can_be_checked() {
+    let d = Dir::new("check-site");
+    assert_eq!(d.code("check"), 2);
+    d.write(
+        "css/site.css",
+        "@import 'base.css';\n.p-4{padding:1rem}\n.p-8{padding:2rem}\n@media (width>=40rem){.md\\:p-1{padding:1px}}\n.a{color:var(--by-script)}",
+    );
+    d.write("css/base.css", ".x{colr:red}\n.x{color:var(--no)}");
+    d.write("css/site.min.css", ".x{colr:red}");
+    d.write("css/other.scss", "$a: 1;");
+    d.write("dist/out.css", ".x{colr:red}");
+    d.write(
+        "index.html",
+        "<p class='p-8 p-4'>a</p>\n<p class='p-4 md:p-1' style=\"top:0;widht:1px\">é</p>\n<p class='{% if a %} p-4 {% else %} p-8 {% endif %}'>",
+    );
+    d.write(
+        "App.vue",
+        "<template><i class='p-4 deep'/></template>\n<style scoped>\n:deep(.b) { padding: 1px }\n.deep { widht: 1px }\n</style>",
+    );
+    d.write(
+        "App.tsx",
+        "<a style={{'--by-script':1}} className={clsx('p-8', on && 'p-4')} />;\n<b className={cn('p-4 p-8')} />;\n<Card className='p-4 p-8' />",
+    );
+    let v: serde_json::Value = serde_json::from_str(&d.ok("check --format json")).unwrap();
+    let mut found: Vec<String> = v["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| {
+            let at = &x["locations"][0];
+            format!(
+                "{} {}:{}:{}",
+                x["code"], at["file"], at["line"], at["column"]
+            )
+            .replace('"', "")
+        })
+        .collect();
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            "UB0004 App.vue:4:9",
+            "UB0004 css/base.css:1:4",
+            "UB0004 index.html:2:36",
+            "UB3004 css/base.css:2:14",
+            "UB5001 App.tsx:1:60",
+            "UB5001 index.html:1:15",
+        ]
+    );
+    assert_eq!(
+        v["skipped"].as_object().unwrap().len(),
+        3,
+        "{}",
+        v["skipped"]
+    );
+    // Notes are counted, and shown when asked for.
+    let text = d.ok("check .");
+    assert!(text.contains("1 note(s) (--notes shows them)") && !text.contains("UB3004"));
+    assert!(d.ok("check . --notes").contains("UB3004"));
+    assert_eq!(d.code("check . --strict"), 1);
+    // What is named is read, whatever it is called.
+    assert_eq!(d.code("check --strict dist/out.css"), 1);
+    assert_eq!(d.code("check --strict css/site.min.css"), 1);
+    assert_eq!(d.code("check missing"), 2);
+    // Comments and the configuration count here too.
+    d.write("ubis.config.json", r#"{"severity":{"UB3004":"off"}}"#);
+    d.write(
+        "index.html",
+        "<!-- ubis-ignore UB5001: on purpose -->\n<p class='p-8 p-4'>a</p>",
+    );
+    let text = d.ok("check index.html css/site.css --notes");
+    assert!(text.contains("1 ignored") && !text.contains("UB5001") && !text.contains("UB3004"));
+}
+
+#[test]
+fn a_project_with_recipes_is_checked_as_a_whole() {
+    let d = Dir::new("check-site-recipes");
+    d.write(
+        "ui/b.ubis.css",
+        "@recipe b { @axis t(danger, ok) default(ok); @variant t(danger) { colr: red } @variant t(ok) { top: 0 } }",
+    );
+    d.write("a.css", ".x{widht:1px}");
+    d.write(
+        "p.html",
+        "<!-- ubis-ignore UB4001: a test -->\n<i class='b danger ok'></i><i class='b t:nope'></i>",
+    );
+    let v: serde_json::Value = serde_json::from_str(&d.ok("check . --format json")).unwrap();
+    let list = v["diagnostics"].as_array().unwrap().iter();
+    let mut codes: Vec<_> = list
+        .map(|x| format!("{} {}", x["code"], x["locations"][0]["file"]))
+        .collect();
+    codes.sort();
+    assert_eq!(
+        codes.join(" ").replace('"', ""),
+        "UB0004 a.css UB0004 ui/b.ubis.css UB4002 p.html"
+    );
+    assert_eq!(v["ignored"], 1);
+}

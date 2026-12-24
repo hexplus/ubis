@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use ubis_analysis::codes::CODES;
 use ubis_analysis::{Confidence, Diagnostic, Label, Severity, Source};
+use ubis_project::site::Site;
 use ubis_syntax::LineIndex;
 
 const DOCS: &str = "https://github.com/hexplus/ubis/blob/main/docs/diagnostics.md";
@@ -47,6 +48,36 @@ pub fn report(d: &[Diagnostic], ignored: usize, sources: &[Source], format: Form
             println!("{v:#}");
         }
         Format::Sarif => println!("{:#}", sarif(d, sources)),
+    }
+}
+
+/// The findings in a whole project. Notes are only counted, unless asked for.
+pub fn site(s: &Site, notes: bool) {
+    let shown = |d: &&Diagnostic| notes || d.severity > Severity::Info;
+    for d in s.diagnostics.iter().filter(shown) {
+        println!("{}", d.render(&s.sources));
+    }
+    let count = |x| s.diagnostics.iter().filter(|d| d.severity == x).count();
+    let (hidden, ignored) = (count(Severity::Info), s.ignored);
+    println!(
+        "{} stylesheet(s) and {} file(s) with markup: {} error(s), {} warning(s), {hidden} note(s){}{}",
+        s.stylesheets,
+        s.markup,
+        count(Severity::Error),
+        count(Severity::Warning),
+        if notes || hidden == 0 {
+            ""
+        } else {
+            " (--notes shows them)"
+        },
+        if ignored == 0 {
+            String::new()
+        } else {
+            format!(", {ignored} ignored")
+        },
+    );
+    for (why, n) in &s.skipped {
+        println!("not read: {n} {why}");
     }
 }
 

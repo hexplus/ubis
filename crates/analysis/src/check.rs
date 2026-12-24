@@ -17,7 +17,6 @@ pub struct Report {
     pub diagnostics: Vec<Diagnostic>,
     /// How many findings comments leave out.
     pub ignored: usize,
-    pub order: OrderDependence,
 }
 
 /// Pairs of rules whose outcome rests on source order alone. Normal in CSS,
@@ -58,7 +57,6 @@ pub fn analyze_linked(linked: &Linked, levels: &Severities) -> Report {
         let at = &d.labels[0];
         seen.insert((d.code, at.source, at.span.start, d.message.clone()))
     });
-    let order = order_dependence(&ir);
     let ignored = apply(&mut diagnostics, sources, 0, levels, false, true);
     diagnostics.sort_by_key(|d| {
         (
@@ -71,7 +69,6 @@ pub fn analyze_linked(linked: &Linked, levels: &Severities) -> Report {
         ir,
         diagnostics,
         ignored,
-        order,
     }
 }
 
@@ -265,7 +262,8 @@ fn undefined_vars(ir: &Ir, linked: &Linked, out: &mut Vec<Diagnostic>) {
     }
 }
 
-fn order_dependence(ir: &Ir) -> OrderDependence {
+/// Takes longer than all checks, so only whoever shows it asks for it.
+pub fn order_dependence(ir: &Ir) -> OrderDependence {
     // Bucket by written longhand; unknown properties only meet themselves
     // here, which can undercount but never invents a dependency.
     let mut buckets: HashMap<String, Vec<usize>> = HashMap::new();
@@ -370,6 +368,7 @@ mod tests {
         let r = analyze(&s(
             ".a{color:red;margin:0} .b{color:blue;margin:1px} #c{color:tan}",
         ));
-        assert_eq!((r.order.proven, r.order.possible), (1, 0));
+        let order = order_dependence(&r.ir);
+        assert_eq!((order.proven, order.possible), (1, 0));
     }
 }

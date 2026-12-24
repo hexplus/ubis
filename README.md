@@ -141,7 +141,8 @@ It does not protect you from
   Stylelint, can check the output for more;
 - **design mistakes**: it does not notice that text overflows or has too little contrast.
 
-For CSS without recipes, `explain` and `analyze` help you understand what happens, but prevent little.
+For CSS without recipes, `ubis check .` finds what browsers discard, repeated rules, and classes that do nothing
+on an element. It does not know which combinations you wanted.
 
 ## Get started
 
@@ -164,7 +165,7 @@ Load `generated/ubis.css` like any stylesheet and write `class="button danger"`.
 
 | Command | What it does |
 | --- | --- |
-| `ubis check` | Checks styles, and the markup that uses them. Writes nothing |
+| `ubis check` | Checks any [project](docs/checking.md): its CSS, and the classes in its markup. Writes nothing |
 | `ubis compile`, `ubis watch` | Writes the CSS, a source map, a manifest and a typed helper, once or on every change |
 | `ubis explain` | Says which declaration wins for a property, and why |
 | `ubis analyze` | Reports on any CSS file, whatever produced it. Never changes it |
@@ -172,7 +173,7 @@ Load `generated/ubis.css` like any stylesheet and write `class="button danger"`.
 | `ubis lsp` | Language server for editors |
 
 To try Ubis without installing it, use the [playground](https://hexplus.github.io/ubis/). To try it on a project
-without adopting it, run `ubis analyze` and `ubis explain` on the CSS you already have.
+without adopting it, run `ubis check .` there: it needs no configuration and no recipes.
 
 ## Recipes
 

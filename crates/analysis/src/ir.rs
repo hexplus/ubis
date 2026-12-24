@@ -121,14 +121,23 @@ pub fn build_imported(linked: &Linked) -> Ir {
     build_files(linked, None)
 }
 
+/// Like [`build_imported`], for each stylesheet of a page as if it were the
+/// only one. In what order a page loads them is often not known, and then the
+/// order of their layers is not either.
+pub fn build_each(linked: &Linked) -> Vec<Ir> {
+    let sheets = pairs(linked);
+    let hints = Hints::new(&sheets);
+    let one = |r: &usize| build_with(&sheets, &[*r], &linked.links, None, hints);
+    linked.roots.iter().map(one).collect()
+}
+
+fn pairs(linked: &Linked) -> Vec<(&str, &Sheet)> {
+    let texts = linked.sources.iter().map(|s| s.text.as_str());
+    texts.zip(&linked.sheets).collect()
+}
+
 fn build_files(linked: &Linked, given: Option<&Environment>) -> Ir {
-    let sheets: Vec<_> = linked
-        .sources
-        .iter()
-        .zip(&linked.sheets)
-        .map(|(s, t)| (s.text.as_str(), t))
-        .collect();
-    build_in(&sheets, &linked.roots, &linked.links, given)
+    build_in(&pairs(linked), &linked.roots, &linked.links, given)
 }
 
 fn all(sheets: &[(&str, &Sheet)]) -> Vec<usize> {
@@ -139,13 +148,41 @@ fn all(sheets: &[(&str, &Sheet)]) -> Vec<usize> {
 /// bytes, counting some for every import.
 const MAX_REPEATED: usize = 1 << 19;
 
+/// What a glance at all stylesheets says.
+#[derive(Clone, Copy)]
+struct Hints {
+    registered: bool,
+    horizontal: bool,
+}
+
+impl Hints {
+    fn new(sheets: &[(&str, &Sheet)]) -> Hints {
+        let has = |what| sheets.iter().any(|s| s.0.contains(what));
+        Hints {
+            // The value of a registered property can be written in more ways.
+            registered: has("@property"),
+            // Vertical text needs this, which no browser sets by itself.
+            horizontal: !has("writing-mode"),
+        }
+    }
+}
+
 fn build_in(
     sheets: &[(&str, &Sheet)],
     roots: &[usize],
     links: &BTreeMap<(usize, usize), usize>,
     given: Option<&Environment>,
 ) -> Ir {
-    let registered = sheets.iter().any(|s| s.0.contains("@property"));
+    build_with(sheets, roots, links, given, Hints::new(sheets))
+}
+
+fn build_with(
+    sheets: &[(&str, &Sheet)],
+    roots: &[usize],
+    links: &BTreeMap<(usize, usize), usize>,
+    given: Option<&Environment>,
+    hints: Hints,
+) -> Ir {
     let mut known = Vec::new();
     for (selector, on) in given.iter().flat_map(|g| g.selectors()) {
         let mut parts = Vec::new();
@@ -161,10 +198,8 @@ fn build_in(
         given,
         sheets,
         links,
-        // The value of a registered property can be written in more ways.
-        registered,
-        // Vertical text needs this, which no browser sets by itself.
-        horizontal: !sheets.iter().any(|s| s.0.contains("writing-mode")),
+        registered: hints.registered,
+        horizontal: hints.horizontal,
         source: 0,
         src: "",
         ir: Ir::default(),
@@ -203,7 +238,7 @@ fn build_in(
     }
     let mut ir = b.finish();
     ir.known = known;
-    ir.registered = registered;
+    ir.registered = hints.registered;
     ir.modern = given.is_some_and(Environment::modern);
     ir
 }

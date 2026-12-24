@@ -119,7 +119,7 @@ pub fn same(a: &Path, b: &Path) -> bool {
         .is_ok_and(|a| b.canonicalize().is_ok_and(|b| a == b))
 }
 
-fn walk(dir: &Path, suffixes: &[&str], out: &mut Vec<PathBuf>) -> Result<(), String> {
+pub(crate) fn walk(dir: &Path, suffixes: &[&str], out: &mut Vec<PathBuf>) -> Result<(), String> {
     let list = fs::read_dir(dir).map_err(|e| format!("{}: {e}", display(dir)))?;
     let mut entries: Vec<_> = list.filter_map(|e| e.ok()).collect();
     entries.sort_by_key(|e| e.file_name());

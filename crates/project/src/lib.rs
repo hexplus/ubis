@@ -2,7 +2,9 @@
 //! reading files, and what follows from both.
 
 mod config;
+pub mod discover;
 pub mod files;
+pub mod site;
 
 pub use config::Config;
 
@@ -120,6 +122,19 @@ impl Settings {
         c: &Compilation,
         files: &[Source],
     ) -> Result<(Vec<Diagnostic>, usize), String> {
+        let first = self.sources.len();
+        let mut out = self.judge_markup(c, files, first)?;
+        let ignored = apply(&mut out, files, first, &self.options.severity, false, true);
+        Ok((out, ignored))
+    }
+
+    /// All findings about markup, the positions of which count from `first`.
+    fn judge_markup(
+        &self,
+        c: &Compilation,
+        files: &[Source],
+        first: usize,
+    ) -> Result<Vec<Diagnostic>, String> {
         let external = match &self.external_css {
             Some(paths) => link(files::read_all(paths, &[".css"])?, &files::imported).sources,
             None => Vec::new(),
@@ -130,10 +145,8 @@ impl Settings {
             css,
             complete: self.external_css.is_some(),
         };
-        let first = self.sources.len();
         let mut out = check_markup(&c.model, &c.names, &sheets, files, first);
         out.extend(check_split(c, files, first));
-        let ignored = apply(&mut out, files, first, &self.options.severity, false, true);
-        Ok((out, ignored))
+        Ok(out)
     }
 }

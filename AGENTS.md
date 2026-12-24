@@ -16,7 +16,7 @@ what it does, and [docs/status.md](docs/status.md) what is tested and what is mi
 | `crates/markup` | Elements and their classes in HTML, scripts and components; what an expression can give (`src/values/`) |
 | `crates/compiler` | `.ubis.css`: parsing, checks, composition, output, checks of markup, `prune`, `split` |
 | `crates/optimizer` | Rewrites of ordinary CSS |
-| `crates/project` | `ubis.config.json` and reading files; shared by the command line and the language server |
+| `crates/project` | `ubis.config.json`, finding and reading files, checks of a whole project; shared by the command line and the language server |
 | `crates/lsp` | The language server, `ubis lsp` |
 | `crates/cli` | The program, and tests of it from the outside |
 | `crates/playground`, `playground/` | What runs in the browser for the playground, and its page. `tools/build-playground.mjs` builds them |

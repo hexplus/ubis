@@ -20,7 +20,7 @@ use ubis_analysis::{Diagnostic, Severity, Source, check};
 use ubis_cascade::selector::{AttrOp, Simple};
 use ubis_compiler::{Artifacts, Compilation, MARKUP, Pruned, compile, relative};
 use ubis_optimizer::optimize;
-use ubis_project::{Config, Settings, files};
+use ubis_project::{Config, Settings, discover, files, site};
 use ubis_syntax::{Environment, LineIndex, Span, parse, selector::parse_list};
 
 type Result<T> = std::result::Result<T, String>;
@@ -36,7 +36,8 @@ struct Cli {
 enum Command {
     /// Create ubis.config.json and a sample recipe
     Init,
-    /// Validate .ubis.css files, and markup that uses them, writing nothing
+    /// Check a project, writing nothing: its CSS, styles in components, and the
+    /// classes in markup
     Check(CheckArgs),
     /// Compile .ubis.css files to CSS, a manifest and typed helpers
     Compile(CompileArgs),
@@ -110,6 +111,13 @@ struct BuildArgs {
 
 #[derive(Args)]
 struct CheckArgs {
+    /// Files or directories. Without any: the "input" of ubis.config.json, or
+    /// everything here if there is none
+    #[arg(conflicts_with_all = ["input", "markup", "external_css"])]
+    paths: Vec<PathBuf>,
+    /// Print notes too, and not only how many there are
+    #[arg(long)]
+    notes: bool,
     #[command(flatten)]
     compile: CompileArgs,
     /// Files or directories whose class strings to check (HTML, JSX, TSX,
@@ -240,7 +248,48 @@ fn run(command: Command) -> Result<bool> {
     }
 }
 
+/// Any project, with or without recipes.
+fn check_site(a: &CheckArgs, config: Config) -> Result<bool> {
+    let here = [PathBuf::from(".")];
+    let paths = if a.paths.is_empty() {
+        &here[..]
+    } else {
+        &a.paths
+    };
+    // What an earlier build wrote says nothing new.
+    let out = config.out_dir.clone().unwrap_or_else(|| "generated".into());
+    let written = out.join(MANIFEST).exists().then_some(out);
+    let found = discover::discover(paths, written.as_slice())?;
+    let site = site::check(found, &config)?;
+    if site.stylesheets + site.markup == 0 {
+        return Err("found no CSS and no markup to check".into());
+    }
+    let format = a.compile.format;
+    if format == Format::Human {
+        report::site(&site, a.notes);
+    } else {
+        let extra = json!({
+            "stylesheets": site.stylesheets,
+            "markup": site.markup,
+            "skipped": site.skipped,
+        });
+        report(
+            &site.diagnostics,
+            site.ignored,
+            &site.sources,
+            format,
+            extra,
+        );
+    }
+    Ok(passes(&site.diagnostics, config.strict))
+}
+
 fn settings(a: &BuildArgs) -> Result<Settings> {
+    Settings::resolve(configured(a)?, Path::new("."), &|_| None)
+}
+
+/// The configuration, with what the options say.
+fn configured(a: &BuildArgs) -> Result<Config> {
     let mut c = Config::load(Path::new(CONFIG))?;
     // Options win over the file.
     if !a.input.is_empty() {
@@ -253,11 +302,16 @@ fn settings(a: &BuildArgs) -> Result<Settings> {
     c.split |= a.split;
     c.prune |= a.prune;
     c.strict |= a.strict;
-    Settings::resolve(c, Path::new("."), &|_| None)
+    Ok(c)
 }
 
 fn check_command(a: &CheckArgs) -> Result<bool> {
-    let mut s = settings(&a.compile.build)?;
+    let config = configured(&a.compile.build)?;
+    let recipes = !config.input.is_empty() || !a.markup.is_empty() || !a.external_css.is_empty();
+    if !a.paths.is_empty() || !recipes {
+        return check_site(a, config);
+    }
+    let mut s = Settings::resolve(config, Path::new("."), &|_| None)?;
     if !a.markup.is_empty() {
         s.markup.clone_from(&a.markup);
     }
@@ -499,6 +553,7 @@ fn analyze(paths: &[PathBuf], format: Format, strict: bool) -> Result<bool> {
     }
     let levels = Config::load(Path::new(CONFIG))?.severity;
     let r = check::analyze_linked(&linked, &levels);
+    let order = check::order_dependence(&r.ir);
     let place = |source: usize, span: Span| {
         let s = &sources[source];
         let (line, column) = LineIndex::new(&s.text).locate(&s.text, span.start);
@@ -509,9 +564,9 @@ fn analyze(paths: &[PathBuf], format: Format, strict: bool) -> Result<bool> {
         "rules": r.ir.rules.len(),
         "declarations": r.ir.decls.len(),
         "orderDependentRulePairs": {
-            "proven": r.order.proven,
-            "possible": r.order.possible,
-            "truncated": r.order.truncated,
+            "proven": order.proven,
+            "possible": order.possible,
+            "truncated": order.truncated,
         },
         "notModeled": r.ir.unmodeled.iter().map(|u| {
             let (file, line, column) = place(u.source, u.span);
@@ -527,9 +582,9 @@ fn analyze(paths: &[PathBuf], format: Format, strict: bool) -> Result<bool> {
         );
         println!(
             "{}{} rule pairs could swap winners if reordered ({} more possible)",
-            if r.order.truncated { "at least " } else { "" },
-            r.order.proven,
-            r.order.possible
+            if order.truncated { "at least " } else { "" },
+            order.proven,
+            order.possible
         );
         if !r.ir.unmodeled.is_empty() {
             println!(

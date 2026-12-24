@@ -7,8 +7,9 @@ Codes are stable and never reused. They have three severities:
 - **Notes** (`info`) never do.
 
 A finding marked "(possible)" depends on something outside the [model](cascade-model.md), such as a stylesheet
-that Ubis did not read. The others are certain. UB3xxx come from `ubis analyze`; [editors](editors.md) show the
-others while you type.
+that Ubis did not read. The others are certain. `ubis check` reports all of them in a [project](checking.md);
+`ubis analyze` reports UB0xxx and UB3xxx in CSS files. [Editors](editors.md) show what is wrong in `.ubis.css` files
+and in the markup that uses them.
 
 `--format json` prints a list of `diagnostics`, each with `code`, `severity`, `confidence`, `message`, `locations`,
 `notes` and `help`. `--format sarif` prints SARIF 2.1.0, which GitHub and other services show next to the code:
@@ -99,6 +100,7 @@ What stops the compiler cannot be ignored: these are the errors in `.ubis.css` f
 | UB4005 | warning | A class of a composed recipe is missing |
 | UB4006 | warning | Legacy attribute that has no effect |
 | UB4007 | warning | With `split`, one element has classes from two files that set the same property |
+| UB5001 | warning / info | A class that [does nothing on an element](#classes-without-effect-ub5001). A note if more than the order in the stylesheet decides |
 
 Ordinary overrides, such as base and hover, are not reported.
 
@@ -135,6 +137,30 @@ does not know that it cannot be here. Whether a number is in range is not checke
 property works in only one of the browsers is not reported.
 
 A mistake that is made in many places is reported once, with the first three.
+
+## Classes without effect (UB5001)
+
+`ubis check .` compares the classes of each element with the stylesheets of the project:
+
+```text
+warning[UB5001] (possible): `p-4` does nothing here: `p-8` sets the same and wins
+  --> src/index.html:2:17  <p class="p-8 p-4">Hello</p>
+```
+
+To override something is how CSS works, and is not reported. This is only for a class of which nothing at all is
+left: each of its declarations loses to one of another class that is on the element whenever the first one is. So
+`btn btn-primary`, `p-4 md:p-8` and `p-4 hover:p-8` are fine.
+
+It is a warning if the order in the stylesheet decides, because people often take the order in the markup for it. If
+the other class wins by its specificity, its layer or `!important`, somebody probably wanted that, and it is a note.
+
+Each stylesheet is judged alone, because Ubis does not know which ones a page loads together. A class is left alone if
+
+- it has a part in a longer selector, such as `.card .title` or `.tab:not(.active)`, or `[class^="icon-"]` finds it;
+- it or the other class hides something, as `display: none` does, or appears next to `classList` and the like in a
+  script: a moment later it may matter;
+- a function such as `twMerge` or `cn` joins the classes, or the element is a component;
+- a template language decides which classes are there.
 
 ## Markup (UB4001 to UB4007)
 

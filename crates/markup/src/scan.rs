@@ -254,7 +254,14 @@ pub fn attributes(src: &str, start: usize) -> Option<Tag> {
                             let end = i + 1 + src[i + 1..].find('`')?;
                             (Given::Template(Span::new(i + 1, end)), end + 1)
                         }
-                        _ => (Given::Text(Span::new(from, word(from))), word(from)),
+                        _ => {
+                            // Without quotes, as in `type=text/css`.
+                            let mut end = word(from);
+                            while b.get(end) == Some(&b'/') && b.get(end + 1).is_some_and(name) {
+                                end = word(end + 1);
+                            }
+                            (Given::Text(Span::new(from, end)), end)
+                        }
                     };
                 }
                 out.attrs.push(Attr { name: attr, value });
