@@ -1,17 +1,22 @@
 //! Diagnostics for ordinary CSS files.
 
 use crate::diagnostic::{Diagnostic, Severity, Source};
-use crate::ir::{Ir, build};
+use crate::imports::{Linked, link};
+use crate::ir::{IGNORED, Ir, build_imported};
+use crate::suppress::{Severities, apply};
+use crate::validity;
 use std::collections::{BTreeSet, HashMap};
 use ubis_cascade::Tri;
 use ubis_cascade::precedence::Criterion;
 use ubis_cascade::property::{overlap, write_set};
 use ubis_cascade::selector::satisfiable;
-use ubis_syntax::{Item, Kind, Sheet, parse};
+use ubis_syntax::{Item, Kind, Sheet};
 
 pub struct Report {
     pub ir: Ir,
     pub diagnostics: Vec<Diagnostic>,
+    /// How many findings comments leave out.
+    pub ignored: usize,
     pub order: OrderDependence,
 }
 
@@ -29,22 +34,32 @@ pub struct OrderDependence {
 
 const MAX_COMPARISONS: usize = 400_000;
 
+/// These files alone, without what they import.
 pub fn analyze(sources: &[Source]) -> Report {
-    let sheets: Vec<Sheet> = sources.iter().map(|s| parse(&s.text)).collect();
-    let pairs: Vec<_> = sources
-        .iter()
-        .zip(&sheets)
-        .map(|(s, t)| (s.text.as_str(), t))
-        .collect();
-    let ir = build(&pairs);
+    analyze_linked(&link(sources.to_vec(), &|_, _| None), &Severities::new())
+}
+
+/// `levels` are what the project says about findings.
+pub fn analyze_linked(linked: &Linked, levels: &Severities) -> Report {
+    let (sources, sheets) = (&linked.sources, &linked.sheets);
+    let ir = build_imported(linked);
     let mut diagnostics = Vec::new();
     for (i, sheet) in sheets.iter().enumerate() {
         syntax(i, sheet, &mut diagnostics);
+        validity::check(i, &sources[i].text, sheet, &[], &mut diagnostics);
     }
     never_matches(&ir, &mut diagnostics);
     repeated(&ir, &mut diagnostics);
-    undefined_vars(&ir, sources, &mut diagnostics);
+    undefined_vars(&ir, linked, &mut diagnostics);
+    ignored_imports(&ir, &mut diagnostics);
+    // A file can be imported in several places.
+    let mut seen = BTreeSet::new();
+    diagnostics.retain(|d| {
+        let at = &d.labels[0];
+        seen.insert((d.code, at.source, at.span.start, d.message.clone()))
+    });
     let order = order_dependence(&ir);
+    let ignored = apply(&mut diagnostics, sources, 0, levels, false, true);
     diagnostics.sort_by_key(|d| {
         (
             std::cmp::Reverse(d.severity),
@@ -55,6 +70,7 @@ pub fn analyze(sources: &[Source]) -> Report {
     Report {
         ir,
         diagnostics,
+        ignored,
         order,
     }
 }
@@ -193,15 +209,22 @@ fn repeated(ir: &Ir, out: &mut Vec<Diagnostic>) {
     }
 }
 
-fn undefined_vars(ir: &Ir, sources: &[Source], out: &mut Vec<Diagnostic>) {
+/// An `@import` in the wrong place brings nothing, without a word.
+fn ignored_imports(ir: &Ir, out: &mut Vec<Diagnostic>) {
+    for u in ir.unmodeled.iter().filter(|u| u.reason.ends_with(IGNORED)) {
+        let d = Diagnostic::new("UB3005", Severity::Warning, &u.reason, u.source, u.span);
+        out.push(d.help("write `@import \"file.css\";` at the start of the file"));
+    }
+}
+
+fn undefined_vars(ir: &Ir, linked: &Linked, out: &mut Vec<Diagnostic>) {
     let mut defined: BTreeSet<&str> = ir
         .decls
         .iter()
         .map(|d| d.name.as_str())
         .filter(|n| n.starts_with("--"))
         .collect();
-    let registered: Vec<Sheet> = sources.iter().map(|s| parse(&s.text)).collect();
-    for (s, sheet) in sources.iter().zip(&registered) {
+    for (s, sheet) in linked.sources.iter().zip(&linked.sheets) {
         for item in &sheet.items {
             if let Item::At(r) = item
                 && r.name == "property"
@@ -210,22 +233,34 @@ fn undefined_vars(ir: &Ir, sources: &[Source], out: &mut Vec<Diagnostic>) {
             }
         }
     }
-    let mut seen = BTreeSet::new();
+    let mut seen: HashMap<&str, usize> = HashMap::new();
+    let mut places = BTreeSet::new();
     for d in &ir.decls {
         for v in &d.vars {
-            if !v.has_fallback && !defined.contains(v.name.as_str()) && seen.insert(&v.name) {
-                out.push(
-                    Diagnostic::new(
-                        "UB3004",
-                        Severity::Info,
-                        format!("`{}` is not defined in the analyzed files", v.name),
-                        ir.rule_of(d).source,
-                        v.span,
-                    )
-                    .possible()
-                    .note("it may be set by a script, an inline style or another stylesheet"),
-                );
+            let source = ir.rule_of(d).source;
+            // A file can be imported twice, and a declaration nested in two rules.
+            if v.has_fallback
+                || defined.contains(v.name.as_str())
+                || !places.insert((source, v.span.start))
+            {
+                continue;
             }
+            if let Some(&i) = seen.get(v.name.as_str()) {
+                out[i].also(source, v.span, "used here too");
+                continue;
+            }
+            seen.insert(&v.name, out.len());
+            out.push(
+                Diagnostic::new(
+                    "UB3004",
+                    Severity::Info,
+                    format!("`{}` is not defined in the analyzed files", v.name),
+                    source,
+                    v.span,
+                )
+                .possible()
+                .note("it may be set by a script, an inline style or another stylesheet"),
+            );
         }
     }
 }

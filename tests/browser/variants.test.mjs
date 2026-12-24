@@ -48,8 +48,7 @@ const groups = Array.from({ length: GROUPS }, (_, g) => {
   return { pool, parts: { p: [p], q: [q], z: [p, q, z] } };
 });
 
-// Slots follow the nearest root, however roots are nested. The generated
-// selectors promise that for three alternating levels.
+// Slots follow the nearest root, however deep roots are nested.
 const trees = Array.from({ length: 80 }, (_, g) => {
   const name = `t${g}`;
   const values = ["on", "off", "sm"].slice(0, 2 + r.int(2));
@@ -63,8 +62,8 @@ const trees = Array.from({ length: 80 }, (_, g) => {
     source += `  @variant ${when.map(([a, v]) => `${a}(${v})`).join(" ")} { @slot part { ${text(set)} } }\n`;
   source += "}\n";
   // Each case is a chain of roots, outermost first, with parts at every level.
-  const chains = Array.from({ length: 12 }, () =>
-    r.some(1, 3, () => {
+  const chains = Array.from({ length: 12 }, (_, k) =>
+    r.some(1, k < 6 ? 3 : 9, () => {
       const chosen = Object.fromEntries(axes.filter(() => r.next() < 0.7).map((a) => [a.name, r.pick(a.values)]));
       const want = { ...initial };
       for (const { when, set } of rules)

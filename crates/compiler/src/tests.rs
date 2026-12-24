@@ -156,6 +156,28 @@ fn contract_errors() {
 }
 
 #[test]
+fn misspelled_css_is_a_warning_and_still_compiles() {
+    for (src, want) in [
+        ("@recipe b { colr: red }", "UB0004"),
+        (
+            "@recipe b { @axis t(p); @variant t(p) { @slot h { display: flx } } @slot h {} }",
+            "UB0005",
+        ),
+        ("@recipe b { width: 20abc }", "UB0006"),
+        ("@recipe b { &:hvoer { top: 0 } }", "UB0007"),
+        (".a { colr: red }", "UB0004"),
+        ("@meda print {}", "UB0008"),
+    ] {
+        let c = run(src);
+        let got: Vec<_> = c.diagnostics.iter().map(|d| (d.code, d.severity)).collect();
+        assert_eq!(got, [(want, Severity::Warning)], "{src}");
+        assert!(c.artifacts.is_some());
+    }
+    // A token has no property that would say what fits.
+    assert!(codes("@tokens { --a: banana } @theme t { --a: 20abc }").is_empty());
+}
+
+#[test]
 fn theme_can_close_a_token_cycle() {
     let c = run("@tokens { --a: 1px; --b: var(--a) } @theme t { --a: var(--b) }");
     assert_eq!(
@@ -535,14 +557,47 @@ fn variants_reach_into_slots() {
     let out = c.css;
     let yes = r".c:where(.tight, .d\:tight)";
     let no = r".c:not(:where(.tight, .d\:tight))";
-    let slot = format!(".c__h:where({yes} *:not({yes} {no} *), {yes} {no} {yes} *)");
+    let slot = format!(
+        ".c__h:where({yes} *:not({yes} {no} *), {yes} {no} {yes} *:not({yes} {no} {yes} {no} *))"
+    );
     assert_eq!(
         out,
         format!(
-            ".c__h {{\n  top: 0;\n}}\n{yes} {{\n  left: 0;\n}}\n\
-             {slot} {{\n  top: 1px;\n}}\n{slot}:hover {{\n  top: 2px;\n}}\n"
+            ".c {{\n  --ubis-c-1: 0;\n}}\n.c__h {{\n  top: 0;\n}}\n{yes} {{\n  left: 0;\n}}\n\
+             {yes} {{\n  --ubis-c-1: 1;\n}}\n\
+             {slot} {{\n  top: 1px;\n}}\n{slot}:hover {{\n  top: 2px;\n}}\n\
+             @container style(--ubis-c-1: 1) {{\n  .c__h {{\n    top: 1px;\n  }}\n  \
+               .c__h:hover {{\n    top: 2px;\n  }}\n}}\n"
         )
     );
+    // Without the additions, what `explain` reads has the same declarations.
+    let flat = Options {
+        flat_slots: true,
+        ..Options::default()
+    };
+    let flat = run_with(src, &flat);
+    let c = run(src);
+    let decls = |c: &Compilation| -> Vec<String> {
+        let own =
+            c.ir.decls
+                .iter()
+                .filter(|d| !c.extra.contains(&d.span.start));
+        own.map(|d| format!("{}:{}", d.name, d.value)).collect()
+    };
+    assert_eq!(decls(&c), decls(&flat));
+    assert_eq!(flat.extra.len(), 0);
+}
+
+#[test]
+fn slots_need_flags_only_where_a_variant_changes_them() {
+    for src in [
+        "@recipe c { @axis d(a, b); @slot h { top: 0 } @variant d(a) { left: 0 } @variant d(b) {} }",
+        "@recipe c { @axis d(a, b); @slot h { top: 0 } @variant d(a) { @slot h {} } @variant d(b) {} }",
+        // Holds for every root.
+        "@recipe c { @axis d(a) default(a); @slot h { top: 0 } @variant d(a) { @slot h { top: 1px } } }",
+    ] {
+        assert!(!run(src).css.contains("--ubis"), "{src}");
+    }
 }
 
 #[test]

@@ -14,6 +14,16 @@ pub enum Severity {
     Error,
 }
 
+impl Severity {
+    pub fn name(self) -> &'static str {
+        match self {
+            Severity::Error => "error",
+            Severity::Warning => "warning",
+            Severity::Info => "info",
+        }
+    }
+}
+
 /// How much the finding rests on: see `docs/cascade-model.md`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Confidence {
@@ -40,6 +50,10 @@ pub struct Diagnostic {
     pub message: String,
     /// The first label is the primary location.
     pub labels: Vec<Label>,
+    /// The same mistake in more places than are shown. Then every label is
+    /// such a place too; see [`Diagnostic::also`].
+    pub more: Vec<Label>,
+    pub grouped: bool,
     pub notes: Vec<String>,
     pub help: Option<String>,
     /// A name at the first label, and what was probably meant.
@@ -64,6 +78,8 @@ impl Diagnostic {
                 span,
                 text: String::new(),
             }],
+            more: Vec::new(),
+            grouped: false,
             notes: Vec::new(),
             help: None,
             typo: None,
@@ -84,6 +100,32 @@ impl Diagnostic {
         self
     }
 
+    /// Another place of the same mistake. Three are shown, and the rest counted.
+    pub fn also(&mut self, source: usize, span: Span, text: &str) {
+        self.grouped = true;
+        let list = if self.labels.len() < 3 {
+            &mut self.labels
+        } else {
+            &mut self.more
+        };
+        list.push(Label {
+            source,
+            span,
+            text: text.into(),
+        });
+    }
+
+    /// The notes, and how many places are not shown.
+    pub fn said(&self) -> Vec<String> {
+        let mut out = self.notes.clone();
+        match self.more.len() {
+            0 => {}
+            1 => out.push("and in 1 more place".into()),
+            n => out.push(format!("and in {n} more places")),
+        }
+        out
+    }
+
     pub fn note(mut self, text: impl Into<String>) -> Self {
         self.notes.push(text.into());
         self
@@ -100,11 +142,7 @@ impl Diagnostic {
     }
 
     pub fn render(&self, sources: &[Source]) -> String {
-        let level = match self.severity {
-            Severity::Error => "error",
-            Severity::Warning => "warning",
-            Severity::Info => "info",
-        };
+        let level = self.severity.name();
         let sure = match self.confidence {
             Confidence::Proven => "",
             Confidence::Possible => " (possible)",
@@ -123,7 +161,7 @@ impl Diagnostic {
             }
             out.push('\n');
         }
-        for n in &self.notes {
+        for n in self.said() {
             out += &format!("  note: {n}\n");
         }
         if let Some(h) = &self.help {
@@ -135,11 +173,7 @@ impl Diagnostic {
     pub fn to_json(&self, sources: &[Source]) -> Value {
         json!({
             "code": self.code,
-            "severity": match self.severity {
-                Severity::Error => "error",
-                Severity::Warning => "warning",
-                Severity::Info => "info",
-            },
+            "severity": self.severity.name(),
             "confidence": match self.confidence {
                 Confidence::Proven => "proven",
                 Confidence::Possible => "possible",
@@ -153,8 +187,44 @@ impl Diagnostic {
                     "start": l.span.start, "end": l.span.end, "label": l.text,
                 })
             }).collect::<Vec<_>>(),
-            "notes": self.notes,
+            "notes": self.said(),
             "help": self.help,
         })
     }
+}
+
+/// Add "did you mean" when something close exists.
+pub fn suggest<'a>(d: Diagnostic, name: &str, known: impl Iterator<Item = &'a str>) -> Diagnostic {
+    // Of two that are as close, people get the first letter right more often.
+    let start = name.chars().next();
+    let best = known.map(|k| (distance(name, k), k.chars().next() != start, k));
+    match best.min() {
+        Some((n, _, k)) if n <= 2.max(name.len() / 4) => {
+            d.typo(name, k).help(format!("did you mean `{k}`?"))
+        }
+        _ => d,
+    }
+}
+
+/// Edits between two names, counting swapped neighbours as one.
+pub fn distance(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut rows = vec![vec![0; b.len() + 1]; a.len() + 1];
+    for i in 0..=a.len() {
+        for j in 0..=b.len() {
+            rows[i][j] = if i == 0 || j == 0 {
+                i + j
+            } else {
+                let swap = i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1];
+                let change = rows[i - 1][j - 1] + usize::from(a[i - 1] != b[j - 1]);
+                let best = change.min(rows[i - 1][j] + 1).min(rows[i][j - 1] + 1);
+                if swap {
+                    best.min(rows[i - 2][j - 2] + 1)
+                } else {
+                    best
+                }
+            };
+        }
+    }
+    rows[a.len()][b.len()]
 }

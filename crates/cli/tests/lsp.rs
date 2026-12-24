@@ -254,6 +254,31 @@ fn a_session() {
 }
 
 #[test]
+fn ignoring_a_finding() {
+    let mut e = Editor::new(
+        "ignore",
+        &[
+            ("ubis.config.json", r#"{ "input": ["s"] }"#),
+            ("s/a.ubis.css", "@recipe a {\n  colr: red;\n}\n"),
+        ],
+    );
+    let file = "s/a.ubis.css";
+    e.open(file);
+    let found = e.until(file, &["UB0004"]);
+    let uri = e.uri(file);
+    let fixes = e.ask(
+        "textDocument/codeAction",
+        json!({ "textDocument": { "uri": uri }, "context": { "diagnostics": found } }),
+    );
+    assert_eq!(fixes[0]["title"], "Change to `color`");
+    let edit = &fixes[1]["edit"]["changes"][&uri][0];
+    let comment = edit["newText"].as_str().unwrap();
+    assert_eq!(edit["range"]["start"], json!({ "line": 1, "character": 0 }));
+    e.change(file, &format!("@recipe a {{\n{comment}  colr: red;\n}}\n"));
+    e.until(file, &[]);
+}
+
+#[test]
 fn projects_that_share_styles_and_files_without_a_project() {
     let shared = r#"{ "input": ["../shared"], "markup": ["src"] }"#;
     let mut e = Editor::new(

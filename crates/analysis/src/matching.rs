@@ -74,6 +74,12 @@ const IMPLIES: [(&str, &str); 13] = [
     ("only-of-type", "last-of-type"),
 ];
 
+/// Pseudo-classes and pseudo-elements, with their colons, that are not known to
+/// be in every browser.
+pub fn unknown_pseudos(s: &Complex, out: &mut Vec<String>) {
+    doubts(s, out);
+}
+
 /// Can `explain` be told that an element is in this state?
 pub fn is_state(name: &str) -> bool {
     let word = format!(" {name} ");

@@ -1,5 +1,7 @@
 use serde_json::Value;
 use std::path::{Path, PathBuf};
+use ubis_analysis::Severities;
+use ubis_analysis::suppress::severity;
 
 /// `ubis.config.json`. Data only: nothing in it is executed.
 #[derive(Clone, Debug, Default)]
@@ -16,6 +18,8 @@ pub struct Config {
     pub prune: bool,
     pub keep: Vec<String>,
     pub split: bool,
+    /// By code; see `docs/diagnostics.md`.
+    pub severity: Severities,
 }
 
 impl Config {
@@ -72,6 +76,13 @@ impl Config {
                         .collect();
                     c.keep = words.ok_or_else(bad)?;
                 }
+                "severity" => {
+                    for (code, level) in value.as_object().ok_or_else(bad)? {
+                        let level = level.as_str().ok_or_else(bad)?;
+                        let level = severity(code, level).map_err(|e| format!("`{key}`: {e}"))?;
+                        c.severity.insert(code.clone(), level);
+                    }
+                }
                 "split" => c.split = value.as_bool().ok_or_else(bad)?,
                 _ => return Err(format!("unknown key `{key}`")),
             }
@@ -94,6 +105,9 @@ mod tests {
             r#"{"inptu":[]}"#,
             r#"{"input":"a"}"#,
             r#"{"input":[1]}"#,
+            r#"{"severity":{"UB0004":"loud"}}"#,
+            r#"{"severity":{"UB1101":"off"}}"#,
+            r#"{"severity":["UB0004"]}"#,
         ] {
             assert!(Config::parse(bad).is_err(), "{bad}");
         }

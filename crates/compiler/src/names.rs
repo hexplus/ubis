@@ -7,7 +7,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use ubis_analysis::{Diagnostic, Severity};
 use ubis_cascade::selector::Exclusive;
 
-/// Prefix used before recipes were named by their plain class.
+/// Prefix of generated names, and of classes before recipes were named by
+/// their plain class.
 const LEGACY: &str = "ubis";
 
 pub struct Names {
@@ -180,9 +181,9 @@ impl Names {
     /// A slot of a root for which `condition` holds. The condition concerns
     /// the nearest root: a card in a card follows its own modifiers. CSS has
     /// no selector for "nearest", so this tells roots that match from roots
-    /// that do not, and is exact for up to three alternating levels. `@scope`
-    /// would be exact for any depth, but its proximity would outrank source
-    /// order, on which composition and overriding rest.
+    /// that do not. Where they alternate four times or more it gives no
+    /// answer, and never a wrong one; [`Self::flag`] is for those. See
+    /// docs/adr/0005.
     pub fn slot_when(&self, r: &Recipe, s: &Slot, condition: &str) -> String {
         let (slot, root) = (self.slot(r, s), self.root(r));
         if condition.is_empty() {
@@ -190,7 +191,16 @@ impl Names {
         }
         let yes = format!("{root}{condition}");
         let no = format!("{root}:not({condition})");
-        format!("{slot}:where({yes} *:not({yes} {no} *), {yes} {no} {yes} *)")
+        format!(
+            "{slot}:where({yes} *:not({yes} {no} *), {yes} {no} {yes} *:not({yes} {no} {yes} {no} *))"
+        )
+    }
+
+    /// The custom property that tells the slots in a root whether the variant
+    /// at this position applies to it. The number keeps names apart: only one
+    /// recipe and position can give `--ubis-card-2-1`.
+    pub fn flag(&self, r: &Recipe, variant: usize) -> String {
+        format!("--{LEGACY}-{}-{}", escape(&self.class(r)), variant + 1)
     }
 
     /// Is the short form a modifier of this recipe?

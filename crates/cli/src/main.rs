@@ -2,7 +2,10 @@
 //!
 //! Exit codes: 0 success, 1 findings that fail the command, 2 usage or I/O.
 
+mod report;
+
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use report::{Format, report};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -10,7 +13,7 @@ use std::process::ExitCode;
 use ubis_analysis::explain::{
     Answer, Element, Explanation, explain, explain_in, is_state, queried_styles,
 };
-use ubis_analysis::imports::link;
+use ubis_analysis::imports::{Linked, link};
 use ubis_analysis::ir::{Ir, build_for, build_linked};
 use ubis_analysis::page::Page;
 use ubis_analysis::{Diagnostic, Severity, Source, check};
@@ -60,8 +63,8 @@ enum Command {
         /// Report without writing
         #[arg(long)]
         dry_run: bool,
-        #[arg(long, value_enum, default_value_t = Format::Human)]
-        format: Format,
+        #[arg(long, value_enum, default_value_t = Output::Human)]
+        format: Output,
     },
     /// Show which declaration wins for a property, and why
     Explain(Box<ExplainArgs>),
@@ -71,6 +74,14 @@ enum Command {
 
 #[derive(Args, Clone)]
 struct CompileArgs {
+    #[command(flatten)]
+    build: BuildArgs,
+    #[arg(long, value_enum, default_value_t = Format::Human)]
+    format: Format,
+}
+
+#[derive(Args, Clone)]
+struct BuildArgs {
     /// File or directory; defaults to "input" in ubis.config.json
     #[arg(long)]
     input: Vec<PathBuf>,
@@ -95,8 +106,6 @@ struct CompileArgs {
     /// Exit with 1 when there are warnings
     #[arg(long)]
     strict: bool,
-    #[arg(long, value_enum, default_value_t = Format::Human)]
-    format: Format,
 }
 
 #[derive(Args)]
@@ -116,7 +125,9 @@ struct CheckArgs {
 #[derive(Args)]
 struct ExplainArgs {
     #[command(flatten)]
-    compile: CompileArgs,
+    build: BuildArgs,
+    #[arg(long, value_enum, default_value_t = Style::Human)]
+    format: Style,
     /// Explain a compiled recipe
     #[arg(long, conflicts_with = "css")]
     recipe: Option<String>,
@@ -180,7 +191,17 @@ struct ExplainArgs {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
-enum Format {
+enum Style {
+    #[value(alias = "text")]
+    Human,
+    Json,
+    Markdown,
+}
+
+/// Of answers that are not a list of findings.
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum Output {
+    #[value(alias = "text")]
     Human,
     Json,
 }
@@ -219,8 +240,8 @@ fn run(command: Command) -> Result<bool> {
     }
 }
 
-fn settings(a: &CompileArgs) -> Result<Settings> {
-    let mut c = Config::load(Path::new("ubis.config.json"))?;
+fn settings(a: &BuildArgs) -> Result<Settings> {
+    let mut c = Config::load(Path::new(CONFIG))?;
     // Options win over the file.
     if !a.input.is_empty() {
         c.input.clone_from(&a.input);
@@ -236,7 +257,7 @@ fn settings(a: &CompileArgs) -> Result<Settings> {
 }
 
 fn check_command(a: &CheckArgs) -> Result<bool> {
-    let mut s = settings(&a.compile)?;
+    let mut s = settings(&a.compile.build)?;
     if !a.markup.is_empty() {
         s.markup.clone_from(&a.markup);
     }
@@ -246,12 +267,15 @@ fn check_command(a: &CheckArgs) -> Result<bool> {
     let c = compile(&s.sources, &s.options);
     let mut diagnostics = c.diagnostics.clone();
     let mut sources = s.sources.clone();
+    let mut ignored = c.ignored;
     if c.artifacts.is_some() && !s.markup.is_empty() {
         let files = files::read_all(&s.markup, &MARKUP)?;
-        diagnostics.extend(s.check_markup(&c, &files)?);
+        let (more, n) = s.check_markup(&c, &files)?;
+        diagnostics.extend(more);
+        ignored += n;
         sources.extend(files);
     }
-    report(&diagnostics, &sources, a.compile.format, json!({}));
+    report(&diagnostics, ignored, &sources, a.compile.format, json!({}));
     Ok(passes(&diagnostics, s.strict))
 }
 
@@ -264,36 +288,11 @@ fn passes(d: &[Diagnostic], strict: bool) -> bool {
     d.iter().all(|d| d.severity < limit)
 }
 
-fn report(d: &[Diagnostic], sources: &[Source], format: Format, extra: Value) {
-    match format {
-        Format::Human => {
-            d.iter().for_each(|d| println!("{}", d.render(sources)));
-            let count = |s| d.iter().filter(|d| d.severity == s).count();
-            println!(
-                "{} file(s): {} error(s), {} warning(s), {} note(s)",
-                sources.len(),
-                count(Severity::Error),
-                count(Severity::Warning),
-                count(Severity::Info)
-            );
-        }
-        Format::Json => {
-            let mut v = json!({
-                "version": 1,
-                "diagnostics": d.iter().map(|d| d.to_json(sources)).collect::<Vec<_>>(),
-            });
-            if let (Value::Object(v), Value::Object(extra)) = (&mut v, extra) {
-                v.extend(extra);
-            }
-            println!("{v:#}");
-        }
-    }
-}
-
+const CONFIG: &str = "ubis.config.json";
 const MANIFEST: &str = "ubis.manifest.json";
 
 fn compile_once(a: &CompileArgs) -> Result<bool> {
-    build_output(&settings(a)?, a.format)
+    build_output(&settings(&a.build)?, a.format)
 }
 
 fn build_output(s: &Settings, format: Format) -> Result<bool> {
@@ -324,7 +323,7 @@ fn build_output(s: &Settings, format: Format) -> Result<bool> {
     if let Some(p) = &c.pruned {
         extra["pruned"] = pruned_json(&c, p);
     }
-    report(&c.diagnostics, &s.sources, format, extra);
+    report(&c.diagnostics, c.ignored, &s.sources, format, extra);
     let Some(files) = files else {
         return Ok(false);
     };
@@ -456,7 +455,7 @@ fn watch(a: &CompileArgs) -> Result<bool> {
         let start = std::time::Instant::now();
         // Everything the output depends on. Contents rather than timestamps:
         // correct on every file system, and stylesheets are small.
-        match settings(a) {
+        match settings(&a.build) {
             Ok(now) => {
                 problem.1 = 0;
                 if last.as_ref() != Some(&now) {
@@ -484,12 +483,22 @@ fn watch(a: &CompileArgs) -> Result<bool> {
     }
 }
 
+/// Stylesheets, and what they import from local files.
+fn with_imports(paths: &[PathBuf]) -> Result<Linked> {
+    let mut linked = link(files::read_all(paths, &[".css"])?, &files::imported);
+    let named: Vec<String> = paths.iter().map(|p| files::display(p)).collect();
+    linked.only_imported(&|path| !named.iter().any(|n| n == path));
+    Ok(linked)
+}
+
 fn analyze(paths: &[PathBuf], format: Format, strict: bool) -> Result<bool> {
-    let sources = files::read_all(paths, &[".css"])?;
+    let linked = with_imports(paths)?;
+    let sources = &linked.sources;
     if sources.is_empty() {
         return Err("no .css files found".into());
     }
-    let r = check::analyze(&sources);
+    let levels = Config::load(Path::new(CONFIG))?.severity;
+    let r = check::analyze_linked(&linked, &levels);
     let place = |source: usize, span: Span| {
         let s = &sources[source];
         let (line, column) = LineIndex::new(&s.text).locate(&s.text, span.start);
@@ -509,7 +518,7 @@ fn analyze(paths: &[PathBuf], format: Format, strict: bool) -> Result<bool> {
             json!({ "file": file, "line": line, "column": column, "reason": u.reason })
         }).collect::<Vec<_>>(),
     });
-    report(&r.diagnostics, &sources, format, extra);
+    report(&r.diagnostics, r.ignored, sources, format, extra);
     if format == Format::Human {
         println!(
             "{} rules, {} declarations",
@@ -532,12 +541,12 @@ fn analyze(paths: &[PathBuf], format: Format, strict: bool) -> Result<bool> {
     Ok(passes(&r.diagnostics, strict))
 }
 
-fn optimize_file(input: &Path, out: Option<&Path>, dry_run: bool, format: Format) -> Result<bool> {
+fn optimize_file(input: &Path, out: Option<&Path>, dry_run: bool, format: Output) -> Result<bool> {
     let src = files::read(input)?;
     let o = optimize(&src);
     let lines = LineIndex::new(&src);
     let line = |s: Span| lines.locate(&src, s.start).0;
-    if format == Format::Json {
+    if format == Output::Json {
         let v = json!({
             "version": 1,
             "mode": "safe",
@@ -641,10 +650,14 @@ fn explain_command(a: &ExplainArgs) -> Result<bool> {
         .collect::<Result<Vec<_>>>()?;
 
     if let Some(name) = &a.recipe {
-        let s = settings(&a.compile)?;
+        let s = settings(&a.build)?;
         let c = compile(&s.sources, &s.options);
         if c.artifacts.is_none() {
-            report(&c.diagnostics, &s.sources, a.compile.format, json!({}));
+            let format = match a.format {
+                Style::Json => Format::Json,
+                _ => Format::Human,
+            };
+            report(&c.diagnostics, c.ignored, &s.sources, format, json!({}));
             return Ok(false);
         }
         let index = c
@@ -709,8 +722,7 @@ fn explain_command(a: &ExplainArgs) -> Result<bool> {
             }
         }
         let css = if owner.is_some() {
-            // Same declarations in the same order, with conditions that this
-            // one element can meet.
+            // Conditions that this one element can meet.
             let mut flat = s.options.clone();
             flat.flat_slots = true;
             compile(&s.sources, &flat).css
@@ -718,8 +730,18 @@ fn explain_command(a: &ExplainArgs) -> Result<bool> {
             c.css.clone()
         };
         let ir = build_for(&[(&css, &parse(&css))], &window);
-        let e = explain(&ir, &element, &property);
-        print_explanation(&e, &c.ir, &property, a.compile.format, false, |d| {
+        let mut e = explain(&ir, &element, &property);
+        if owner.is_some() {
+            // What is shown is the rule in the output.
+            let decls = c.ir.decls.iter().enumerate();
+            let same: Vec<usize> = decls
+                .filter(|(_, d)| !c.extra.contains(&d.span.start))
+                .map(|(i, _)| i)
+                .collect();
+            e.candidates.iter_mut().for_each(|x| x.decl = same[x.decl]);
+            e.unread.iter_mut().for_each(|d| *d = same[*d]);
+        }
+        print_explanation(&e, &c.ir, &property, a.format, false, |d| {
             origin(&c, &s.sources, &c.css, d)
         });
         return Ok(true);
@@ -728,9 +750,7 @@ fn explain_command(a: &ExplainArgs) -> Result<bool> {
     if a.css.is_empty() {
         return Err("pass --recipe NAME, or --css FILE with --tag, --class or --attr".into());
     }
-    let mut linked = link(files::read_all(&a.css, &[".css"])?, &files::imported);
-    let named: Vec<String> = a.css.iter().map(|p| files::display(p)).collect();
-    linked.only_imported(&|path| !named.iter().any(|n| n == path));
+    let linked = with_imports(&a.css)?;
     let mut ir = build_linked(&linked, &window);
     let mut page = if let (Some(path), Some(selector)) = (&a.html, &a.select) {
         let html = files::read(path)?;
@@ -762,7 +782,7 @@ fn explain_command(a: &ExplainArgs) -> Result<bool> {
         .iter()
         .map(|s| LineIndex::new(&s.text))
         .collect();
-    print_explanation(&e, &ir, &property, a.compile.format, true, |d| {
+    print_explanation(&e, &ir, &property, a.format, true, |d| {
         let d = &ir.decls[d];
         let source = ir.rule_of(d).source;
         let s = &linked.sources[source];
@@ -848,30 +868,41 @@ fn print_explanation(
     e: &Explanation,
     ir: &Ir,
     property: &str,
-    format: Format,
+    format: Style,
     whole: bool,
     place: impl Fn(usize) -> String,
 ) {
     let v = e.to_json(ir, property, &place);
-    if format == Format::Json {
-        println!("{v:#}");
-        return;
+    let remarks = remarks(e, &v, property, whole);
+    match format {
+        Style::Json => println!("{v:#}"),
+        Style::Human => {
+            print_candidates(&v, property);
+            remarks.iter().for_each(|r| println!("{r}"));
+        }
+        Style::Markdown => print!("{}", markdown(&v, property, &remarks)),
     }
-    let text = |v: &Value| v.as_str().unwrap_or("?").to_string();
-    for r in v["candidates"].as_array().into_iter().flatten() {
+}
+
+fn text(v: &Value) -> &str {
+    v.as_str().unwrap_or("?")
+}
+
+fn list(v: &Value) -> impl Iterator<Item = &Value> {
+    v.as_array().into_iter().flatten()
+}
+
+fn print_candidates(v: &Value, property: &str) {
+    for r in list(&v["candidates"]) {
         println!(
             "{:<21} {}: {}{}",
             text(&r["role"]),
             text(&r["property"]),
             text(&r["value"]),
-            if r["important"] == true {
-                " !important"
-            } else {
-                ""
-            }
+            important(r)
         );
         println!("    {}  {}", text(&r["selector"]), text(&r["specificity"]));
-        for c in r["conditions"].as_array().into_iter().flatten() {
+        for c in list(&r["conditions"]) {
             println!("    under {}", text(c));
         }
         println!("    {}", text(&r["source"]));
@@ -879,36 +910,95 @@ fn print_explanation(
             println!("    {}", text(&r["because"]));
         }
         if r["certainWrite"] == false {
-            println!("    may not touch `{property}`, depending on writing mode and direction");
+            println!("    {}", uncertain_write(property));
         }
     }
-    for rule in v["notRead"].as_array().into_iter().flatten() {
-        println!("selector not understood, may matter: {}", text(rule));
+}
+
+fn important(r: &Value) -> &'static str {
+    if r["important"] == true {
+        " !important"
+    } else {
+        ""
     }
+}
+
+fn uncertain_write(property: &str) -> String {
+    format!("may not touch `{property}`, depending on writing mode and direction")
+}
+
+/// For an issue or a review: a list with the code in it.
+fn markdown(v: &Value, property: &str, remarks: &[String]) -> String {
+    // Code with a backtick in it needs more of them around it.
+    let code = |s: &str| {
+        let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
+        let most = s.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+        let fence = "`".repeat(most + 1);
+        let pad = if most > 0 { " " } else { "" };
+        format!("{fence}{pad}{s}{pad}{fence}")
+    };
+    let mut out = format!("## Why {} has its value\n\n", code(property));
+    for (i, r) in list(&v["candidates"]).enumerate() {
+        let declaration = format!(
+            "{}: {}{}",
+            text(&r["property"]),
+            text(&r["value"]),
+            important(r)
+        );
+        out += &format!(
+            "{}. **{}**: {}, from {} {} in {}\n",
+            i + 1,
+            text(&r["role"]),
+            code(&declaration),
+            code(text(&r["selector"])),
+            text(&r["specificity"]),
+            code(text(&r["source"])),
+        );
+        let conditions = list(&r["conditions"]).map(|c| format!("under {}", code(text(c))));
+        let because = Some(text(&r["because"]).to_string()).filter(|b| !b.is_empty());
+        let write = (r["certainWrite"] == false).then(|| uncertain_write(property));
+        for line in conditions.chain(because).chain(write) {
+            out += &format!("   - {line}\n");
+        }
+    }
+    if v["candidates"] != json!([]) {
+        out.push('\n');
+    }
+    for r in remarks {
+        out += &format!("- {r}\n");
+    }
+    out
+}
+
+/// What is not known, and how to find out.
+fn remarks(e: &Explanation, v: &Value, property: &str, whole: bool) -> Vec<String> {
+    let mut out: Vec<String> = list(&v["notRead"])
+        .map(|r| format!("selector not understood, may matter: {}", text(r)))
+        .collect();
     let otherwise = "it is inherited, or the browser's default";
     match e.answer() {
-        Answer::Unset => {
-            println!("nothing in the analyzed CSS sets `{property}` here: {otherwise}")
-        }
-        Answer::Depends if e.default_winner.is_none() => {
-            println!("if none of these applies, nothing sets `{property}`: {otherwise}");
-        }
+        Answer::Unset => out.push(format!(
+            "nothing in the analyzed CSS sets `{property}` here: {otherwise}"
+        )),
+        Answer::Depends if e.default_winner.is_none() => out.push(format!(
+            "if none of these applies, nothing sets `{property}`: {otherwise}"
+        )),
         Answer::Undecided => {
-            println!("part of this is outside the model, so another one may win");
+            out.push("part of this is outside the model, so another one may win".into());
         }
         _ => {}
     }
     if e.left_out > 0 {
-        println!(
+        out.push(format!(
             "not shown: {} rule(s) that need a class or ID you did not give; add it to see them",
             e.left_out
-        );
+        ));
     }
     if v["importsNotLoaded"] != 0 {
-        println!(
+        out.push(format!(
             "{} @import(s) not loaded: a web address, or no such file. Pass a copy with --css, before this one",
             v["importsNotLoaded"]
-        );
+        ));
     }
     if matches!(e.answer(), Answer::Depends | Answer::Undecided) {
         let more = if whole {
@@ -916,9 +1006,12 @@ fn print_explanation(
         } else {
             "--state, --media"
         };
-        println!("{more}, --container and --supports say more and can rule out more");
+        out.push(format!(
+            "{more}, --container and --supports say more and can rule out more"
+        ));
     }
-    println!("inline styles, scripts and other stylesheets are not considered");
+    out.push("inline styles, scripts and other stylesheets are not considered".into());
+    out
 }
 
 fn init() -> Result<bool> {

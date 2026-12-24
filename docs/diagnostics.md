@@ -11,7 +11,41 @@ that Ubis did not read. The others are certain. UB3xxx come from `ubis analyze`;
 others while you type.
 
 `--format json` prints a list of `diagnostics`, each with `code`, `severity`, `confidence`, `message`, `locations`,
-`notes` and `help`.
+`notes` and `help`. `--format sarif` prints SARIF 2.1.0, which GitHub and other services show next to the code:
+
+```sh
+ubis check --format sarif > ubis.sarif
+```
+
+## Ignoring findings
+
+A comment with the code, and the reason after a colon, turns off a finding at one place:
+
+```css
+.card {
+  /* ubis-ignore UB0004: for the preview browser of the kiosk */
+  colr: red;
+}
+```
+
+It counts for the line it is on if something is before it. Otherwise it counts for what follows: a declaration, a
+selector, or in markup a whole start tag. The same mistake at another place is still reported. Name several codes with
+spaces between them. `ubis-ignore-file` counts for the whole file. In markup and scripts, write it as `<!-- ... -->`,
+`// ...` or `/* ... */`.
+
+A comment that ignores nothing is a finding itself, so that old ones do not stay. The last line of the output says how
+many findings were ignored.
+
+For a whole project, `severity` in `ubis.config.json` sets `off`, `info`, `warning` or `error` for a code. `analyze`
+reads this setting too:
+
+```json
+{ "input": ["styles"], "severity": { "UB3002": "off", "UB0010": "warning" } }
+```
+
+UB0010 is off unless it is set here. It asks for a reason in every comment.
+
+What stops the compiler cannot be ignored: these are the errors in `.ubis.css` files, for which there is no output.
 
 ## All codes
 
@@ -20,6 +54,13 @@ others while you type.
 | UB0001 | warning | Browsers discard this syntax (error in `.ubis.css`) |
 | UB0002 | warning | A block, string, comment or `url()` is never closed (error in `.ubis.css`) |
 | UB0003 | error | Nested too deeply to analyze |
+| UB0004 | warning / info | [No tested browser](#names-and-values-ub0004-to-ub0008) knows this property. A note if a specification has it |
+| UB0005 | warning | No tested browser accepts this value |
+| UB0006 | warning | A number with a unit that CSS does not have |
+| UB0007 | warning / info | Browsers drop the rule because of its selector: broken, or with an unknown pseudo-class or pseudo-element. A note if a specification has it |
+| UB0008 | warning | Unknown at-rule |
+| UB0009 | warning | A comment that [ignores findings](#ignoring-findings) and has no effect |
+| UB0010 | off | A comment that ignores findings without a reason |
 | UB1101 | error | Malformed or misplaced directive |
 | UB1102 | error | Unknown axis, value or slot |
 | UB1103 | error | Defined twice |
@@ -50,6 +91,7 @@ others while you type.
 | UB3002 | info | Set again later for the same selector, with another value |
 | UB3003 | warning | Selector that can never match |
 | UB3004 | info | Custom property not defined in the analyzed files |
+| UB3005 | warning | An `@import` that browsers ignore, for example because it comes after other rules |
 | UB4001 | error | Two values of one axis on an element |
 | UB4002 | warning / info | `axis:value` where the axis has no such value, or a class that resembles a modifier. The second is a warning if `externalCss` is set, otherwise a note |
 | UB4003 | warning | Modifier that is ambiguous here, or has no effect |
@@ -59,6 +101,40 @@ others while you type.
 | UB4007 | warning | With `split`, one element has classes from two files that set the same property |
 
 Ordinary overrides, such as base and hover, are not reported.
+
+## Names and values (UB0004 to UB0008)
+
+`ubis analyze` checks these in any CSS, and `ubis check` in `.ubis.css` files:
+
+```text
+$ ubis analyze app.css
+warning[UB0004] (possible): no tested browser knows the property `backgroud-color`
+  --> app.css:2:3  backgroud-color: red;
+  help: did you mean `background-color`?
+
+warning[UB0005] (possible): no tested browser accepts `4` for `padding`
+  --> app.css:6:12  padding: 4;
+  note: browsers skip this declaration
+  help: a length needs a unit: `4px`
+```
+
+What each property takes was asked of Chromium, Firefox and WebKit; see [ADR 9](adr/0009-validity-from-browsers.md).
+A finding means that none of them accepts it. It is a warning and not an error, and mostly "(possible)", because a
+newer browser may accept more. What follows from the grammar alone, such as `rgb(hello)`, is certain.
+
+Left alone are
+
+- names and values with a vendor prefix, custom properties and tokens;
+- values with `var()`, `env()`, `attr()`, `if()` or a function of your own, `--name()`;
+- hacks for old browsers: `\9`, `alpha()`, `progid:`;
+- what a condition around it asks for: `made-up` in `@supports (made-up: 1) { ... }`;
+- `@font-face`, `@page` and other at-rules with descriptors of their own.
+
+Many wrong values with several parts are not noticed. In `border: 1px center red`, `center` is a word of CSS, and Ubis
+does not know that it cannot be here. Whether a number is in range is not checked, nor what a `calc()` gives. That a
+property works in only one of the browsers is not reported.
+
+A mistake that is made in many places is reported once, with the first three.
 
 ## Markup (UB4001 to UB4007)
 
@@ -72,8 +148,8 @@ Astro files. It scans text and does not run or type-check anything:
   or by a `<style>` element in the markup, are not mentioned.
 - `externalCss` in the configuration, or `--external-css PATH...`, lists every other stylesheet
   in use, as files or directories. Classes in them are accepted, and a near miss found in none of
-  them is a warning. An empty list, `[]`, says there are no others. `@import` is not followed here, so
-  list imported files too. For a class without a stylesheet you can list, such as one from a
+  them is a warning. An empty list, `[]`, says there are no others. Local files that they import are read
+  too. For a class without a stylesheet you can list, such as one from a
   remote file or a script hook, list a small file containing `.name {}`.
 - Class strings with dynamic parts are not judged. Use the typed `classes()` helper there.
 - Class names assembled elsewhere, for example in a constant, are not seen.

@@ -11,7 +11,7 @@ the same `ubis.config.json` as the command line, so both report the same. Builds
 | Completion | Directives, recipes, axes, values, slots, tokens | Classes, inside class strings |
 | Hover | What a name is, and its styles or value | The same, for classes |
 | Go to definition | Yes, and from `@import` to the file | From a class to its rule |
-| Quick fix | Misspelled names | Misspelled classes |
+| Quick fix | Misspelled names; ignoring a finding | Misspelled classes |
 | Outline | Yes | |
 
 - Files are checked as the editor has them, before they are saved.

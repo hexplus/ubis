@@ -10,7 +10,9 @@
 | Tokens, themes, recipes, axes, compound variants, slots and their variants, composition | Yes |
 | Native CSS, source map, manifest, TypeScript declarations | Yes |
 | Variants as classes, namespace, legacy attributes | Yes |
+| Properties, values, units and selectors that no browser accepts | Yes; compared with browsers on random declarations, and tried on published stylesheets. Not every mistake is noticed |
 | Checking class strings in markup | Yes; static strings only |
+| Ignoring findings, severity for a project, SARIF | Yes |
 | Conflict analysis between composed recipes | Yes |
 | `init`, `check`, `compile`, `watch`, `analyze`, `optimize` | Yes |
 | `explain`, for recipes, any CSS, and elements of an HTML file | Yes; compared with browsers on random pages |
@@ -48,18 +50,18 @@ Windows (Node 26). The VS Code extension is tested on Linux only.
 
 ## Known limits
 
-- When recipes of one kind are nested and their variant switches more than twice, a slot can follow
-  the wrong one; see [slots](language.md#slots).
-- `analyze` does not follow `@import`; `explain` follows it to local files.
+- Where recipes of one kind alternate between variants four times or more around a slot, browsers without style
+  queries show the slot without its variant; see [slots](language.md#slots).
 - `explain` cannot always name a winner, and then says what is open; see its [limits](explain.md#limits).
   `--html` needs HTML with nothing for a browser to repair.
-- Misspelled properties, invalid values and unknown pseudo-classes, such as `colr: red`, are not reported.
+- Wrong values with several parts are often not noticed; see [diagnostics](diagnostics.md#names-and-values-ub0004-to-ub0008).
+- What browsers accept is recorded for one version of each. `tools/gen-validity.mjs` has to be run for newer ones.
 - The markup checker does not evaluate expressions; see [diagnostics](diagnostics.md).
 - Global CSS from elsewhere that targets a modifier's name, such as `.danger`, still applies.
 - Leaving out variants does little for applications whose variants arrive as data; see
   [ADR 6](adr/0006-pruning.md).
 - With `split`, elements that combine classes from two files are only checked in static markup.
-- SARIF and graph output do not exist. The only automatic fix is for misspelled names, in editors.
+- Graph output does not exist. The only automatic correction is for misspelled names, in editors.
 - Editors other than VS Code have not been tried. Renaming and finding references are not supported.
 - Nothing is cached between runs; see [measurements](benchmarks.md).
 - Tokens that nothing uses are kept.

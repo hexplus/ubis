@@ -209,6 +209,121 @@ fn analyze_reports_without_modifying() {
 }
 
 #[test]
+fn analyze_follows_imports() {
+    let d = Dir::new("analyze-imports");
+    d.write("a.css", "@import 'sub/b.css' print; @import 'https://x.y/z.css'; .a{color:var(--x)}\n@import 'c.css';");
+    d.write(
+        "sub/b.css",
+        "@import '../a.css'; :root{--x:red}\n.b{colr:red}",
+    );
+    d.write("c.css", ".c{colr:red}");
+    let read = |args: &str| -> serde_json::Value { serde_json::from_str(&d.ok(args)).unwrap() };
+    let v = read("analyze a.css --format json");
+    assert_eq!(
+        v["files"],
+        serde_json::json!(["a.css", "sub/b.css", "c.css"])
+    );
+    let found: Vec<_> = v["diagnostics"].as_array().unwrap().iter().collect();
+    // `--x` is known. `c.css` comes too late to be loaded, but is checked.
+    let codes: Vec<_> = found.iter().map(|x| x["code"].as_str().unwrap()).collect();
+    assert_eq!(codes, ["UB3005", "UB0004", "UB0004"]);
+    assert_eq!(found[1]["locations"][0]["file"], "sub/b.css");
+    assert_eq!(found[1]["locations"][0]["line"], 2);
+    // An address on the web is never loaded, and the report says so.
+    let open = v["notModeled"].as_array().unwrap().iter();
+    let web = open.filter(|u| u["reason"] == "@import target is not loaded");
+    assert_eq!(web.count(), 1);
+}
+
+#[test]
+fn a_file_imported_twice_is_reported_once() {
+    let d = Dir::new("analyze-twice");
+    d.write("a.css", "@import 'b.css' print; @import 'b.css' screen;");
+    d.write("b.css", ".b{top:0} .c{top:1px} .b{top:0}");
+    let v: serde_json::Value = serde_json::from_str(&d.ok("analyze a.css --format json")).unwrap();
+    assert_eq!(v["diagnostics"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn external_css_includes_what_it_imports() {
+    let d = Dir::new("external-imports");
+    d.write(
+        "a.ubis.css",
+        "@recipe b { @axis t(danger); @variant t(danger) { top: 0 } }",
+    );
+    d.write("lib/index.css", "@import 'parts/ranger.css';");
+    d.write("lib/parts/ranger.css", ".ranger { top: 0 }");
+    d.write("p.html", "<i class='b ranger'></i>");
+    let args = "check --strict --input a.ubis.css --markup p.html --external-css";
+    d.ok(&format!("{args} lib/index.css"));
+    d.write("lib/index.css", "");
+    assert_eq!(d.code(&format!("{args} lib/index.css")), 1);
+}
+
+#[test]
+fn explain_finds_slots_in_deeply_nested_recipes() {
+    let d = Dir::new("explain-deep");
+    d.write(
+        "a.ubis.css",
+        "@recipe card { @axis t(p, q) default(p); @slot title { color: gray } \
+           @variant t(p) { @slot title { color: blue } } \
+           @variant t(q) { @slot title { color: red } } }",
+    );
+    d.ok("compile --input a.ubis.css --out-dir out");
+    for (depth, want) in [
+        (3, "blue"),
+        (4, "red"),
+        (5, "blue"),
+        (6, "red"),
+        (9, "blue"),
+    ] {
+        let open: String = (0..depth)
+            .map(|i| format!("<div class='card {}'>", if i % 2 == 0 { "p" } else { "q" }))
+            .collect();
+        d.write(
+            "p.html",
+            &format!(
+                "<!doctype html><html><head><title>x</title></head><body>{open}\
+                 <b class='card__title'></b>{}</body></html>",
+                "</div>".repeat(depth)
+            ),
+        );
+        let answer = d.ok(
+            "explain --css out/ubis.css --html p.html --select b --property color --format json",
+        );
+        let v: serde_json::Value = serde_json::from_str(&answer).unwrap();
+        assert_eq!(v["answer"], "wins", "{depth}: {v:#}");
+        assert_eq!(v["candidates"][0]["value"], want, "{depth}");
+    }
+}
+
+#[test]
+fn explain_does_not_let_invalid_values_win() {
+    let d = Dir::new("explain-invalid");
+    d.write(
+        "a.css",
+        ".a{color:red;display:block} .a{color:rgb(hello);display:banana} .b{colr:red}",
+    );
+    let ask = |class: &str, property: &str| -> Vec<(String, String)> {
+        let args =
+            format!("explain --css a.css --class {class} --format json --property {property}");
+        let v: serde_json::Value = serde_json::from_str(&d.ok(&args)).unwrap();
+        let rows = v["candidates"].as_array().unwrap().iter();
+        let text = |v: &serde_json::Value| v.as_str().unwrap().to_string();
+        rows.map(|r| (text(&r["value"]), text(&r["role"])))
+            .collect()
+    };
+    let row = |a: &str, b: &str| (a.to_string(), b.to_string());
+    let want = [row("red", "wins"), row("rgb(hello)", "cannot apply")];
+    assert_eq!(ask("a", "color"), want);
+    let want = [row("banana", "wins when it applies"), row("block", "wins")];
+    assert_eq!(ask("a", "display"), want);
+    // A newer browser could know it, whatever it does there.
+    let want = [row("red", "wins when it applies")];
+    assert_eq!(ask("b", "color"), want);
+}
+
+#[test]
 fn optimize_never_overwrites_its_input() {
     let d = Dir::new("optimize");
     let css = ".a{color:red}.b{color:blue}.a{color:red}";
@@ -781,4 +896,105 @@ fn an_undefined_variable_is_one_finding() {
     assert_eq!(text.matches("UB1201").count(), 1, "{text}");
     assert_eq!(text.matches("used here too").count(), 2, "{text}");
     assert!(text.contains("and in 2 more places"), "{text}");
+}
+
+#[test]
+fn findings_can_be_ignored() {
+    let d = Dir::new("ignore");
+    let config = |more: &str| {
+        let list = r#""input":["s"],"markup":["m"],"externalCss":["x.css"]"#;
+        d.write("ubis.config.json", &format!("{{{list}{more}}}"));
+    };
+    config("");
+    d.write(
+        "s/a.ubis.css",
+        "@recipe btn {\n  @axis tone(danger, quiet) default(quiet);\n  @variant tone(danger) { color: red; }\n  \
+         /* ubis-ignore UB0004: only in a preview browser */\n  colr: red;\n}\n",
+    );
+    d.write("x.css", ".x { colr: red }\n.y { colr: red }\n");
+    d.write(
+        "m/a.html",
+        "<!-- ubis-ignore UB4001: shows the mistake -->\n<b\n  class=\"btn danger quiet\"></b>\n",
+    );
+    assert!(d.ok("check --strict").ends_with("0 note(s), 2 ignored\n"));
+    d.ok("compile --strict");
+
+    // What is not ignored here is still found there.
+    assert_eq!(d.code("analyze x.css --strict"), 1);
+    d.write(
+        "x.css",
+        ".x { colr: red } /* ubis-ignore UB0004 */\n.y { colr: red }\n",
+    );
+    let text = d.ok("analyze x.css");
+    assert!(
+        text.contains("x.css:2:6") && !text.contains("x.css:1"),
+        "{text}"
+    );
+
+    // For the whole project, which also reaches `analyze`.
+    config(r#","severity":{"UB0004":"off","UB4001":"warning","UB0010":"error"}"#);
+    let text = d.run("analyze x.css");
+    let text = String::from_utf8(text.stdout).unwrap();
+    assert!(
+        text.contains("error[UB0010]") && !text.contains("colr`"),
+        "{text}"
+    );
+    d.write("m/a.html", "<b class=\"btn danger quiet\"></b>\n");
+    let text = d.ok("check");
+    assert!(text.contains("warning[UB4001]"), "{text}");
+
+    // Never what stops the compiler.
+    config(r#","severity":{"UB1101":"off"}"#);
+    assert_eq!(d.code("check"), 2);
+    config("");
+    d.write(
+        "s/b.ubis.css",
+        "/* ubis-ignore UB1107: no */\n@recipe b { @compose c; }\n",
+    );
+    assert_eq!(d.code("compile"), 1);
+}
+
+#[test]
+fn sarif_and_markdown() {
+    let d = Dir::new("sarif");
+    d.write(
+        "a b.css",
+        ".é { colr: red }\n.b { colr: red; padding: 4 }\n",
+    );
+    let v: serde_json::Value = serde_json::from_str(&run_with_space(
+        &d,
+        &["analyze", "a b.css", "--format", "sarif"],
+    ))
+    .unwrap();
+    let run = &v["runs"][0];
+    let first = &run["results"][0];
+    let place = &first["locations"][0]["physicalLocation"];
+    assert_eq!(place["artifactLocation"]["uri"], "a%20b.css");
+    assert_eq!(
+        place["region"],
+        serde_json::json!({ "startLine": 1, "startColumn": 6, "endLine": 1, "endColumn": 10 })
+    );
+    assert_eq!(first["relatedLocations"].as_array().unwrap().len(), 1);
+    let rule = &run["tool"]["driver"]["rules"][first["ruleIndex"].as_u64().unwrap() as usize];
+    assert_eq!(rule["id"], first["ruleId"]);
+
+    d.write(
+        "a.css",
+        ".a { color: red }\n@media print { .a.b { color: blue } }\n",
+    );
+    let text = d.ok("explain --css a.css --class a --property color --format markdown");
+    assert!(
+        text.starts_with(
+            "## Why `color` has its value\n\n1. **wins when it applies**: `color: blue`"
+        ) && text.contains("   - under `@media print`")
+            && text.contains("2. **wins**: `color: red`, from `.a` (0,1,0) in `a.css:1`"),
+        "{text}"
+    );
+}
+
+/// For arguments with spaces.
+fn run_with_space(d: &Dir, args: &[&str]) -> String {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_ubis"));
+    let out = c.args(args).current_dir(&d.0).output().unwrap();
+    String::from_utf8(out.stdout).unwrap()
 }

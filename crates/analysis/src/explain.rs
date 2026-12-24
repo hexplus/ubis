@@ -5,6 +5,7 @@ pub use crate::matching::is_state;
 use crate::matching::{doubts, matches, matches_in, settle, valid_in};
 use crate::page::Page;
 use crate::states::foreign;
+use crate::validity::accepted;
 use serde_json::{Value, json};
 use std::cmp::{Ordering, Reverse};
 use std::collections::BTreeSet;
@@ -71,6 +72,8 @@ pub struct Candidate {
     pub never: &'static str,
     /// Part of the selector that some browsers do not know, which drop the rule.
     pub doubt: Option<String>,
+    /// No tested browser accepts the declaration, but a newer one may.
+    pub refused: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -179,6 +182,9 @@ impl Candidate {
             _ if self.undecided => {
                 "it depends on layer order, on which `@scope` is nearer, or on a selector that is not modeled"
                     .to_string()
+            }
+            (Applies::Sometimes, _) if self.refused => {
+                "no tested browser accepts it, so it only counts in one that does".to_string()
             }
             (Applies::Sometimes, _) if self.doubt.is_some() => format!(
                 "browsers that do not know `{0}` drop the rule; if yours does, add --supports \"selector({0})\"",
@@ -307,7 +313,9 @@ fn explain_settled(ir: &Ir, page: &Page, property: &str) -> Explanation {
             Some(Namespace::Html) => !line_is_foreign,
             Some(Namespace::Other) => false,
         };
-        let certain = in_namespace && rule.holds == Tri::Yes && kept == Tri::Yes;
+        let taken = accepted(&d.name, &d.value);
+        let certain =
+            in_namespace && rule.holds == Tri::Yes && kept == Tri::Yes && taken == Tri::Yes;
         let doubt = || {
             let mut parts = Vec::new();
             for s in &lists {
@@ -334,7 +342,8 @@ fn explain_settled(ir: &Ir, page: &Page, property: &str) -> Explanation {
                 None => anywhere,
             };
             let excluded = hit == Tri::No || intersect(s, &subject).result == Tri::No;
-            let applies = if excluded || rule.holds == Tri::No || kept == Tri::No {
+            let dropped = rule.holds == Tri::No || kept == Tri::No || taken == Tri::No;
+            let applies = if excluded || dropped {
                 Applies::Never
             } else if certain && hit == Tri::Yes {
                 Applies::Always
@@ -369,6 +378,8 @@ fn explain_settled(ir: &Ir, page: &Page, property: &str) -> Explanation {
                     "the browser does not know a part of its selector"
                 } else if outside {
                     "this element is not in its `@scope`"
+                } else if taken == Tri::No {
+                    "browsers skip it, because its value is not valid"
                 } else {
                     "its selector excludes this element"
                 },
@@ -376,6 +387,7 @@ fn explain_settled(ir: &Ir, page: &Page, property: &str) -> Explanation {
                     Applies::Sometimes if kept == Tri::Unknown && !ir.modern => doubt(),
                     _ => None,
                 },
+                refused: taken == Tri::Unknown,
             }));
         }
     }

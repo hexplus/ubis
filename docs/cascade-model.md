@@ -66,6 +66,12 @@ Chromium, Firefox and WebKit. That covers resets, such as `border` resetting
 as it depends on the writing mode. A property missing from the data is unknown against
 everything.
 
+## Validity
+
+Whether browsers know a property, a value or a selector is a separate question with
+[data of its own](adr/0009-validity-from-browsers.md). For `explain`, a declaration that
+is certainly not valid cannot apply, and one that no tested browser accepts may apply in a newer one.
+
 ## How it is checked
 
 `tests/browser/selectors.test.mjs` generates 6,000 selector pairs per run. In each engine

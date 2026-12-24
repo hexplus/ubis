@@ -73,6 +73,9 @@ pub struct VarRef {
 /// Names that a layer cannot have.
 const WIDE: [&str; 5] = ["inherit", "initial", "unset", "revert", "default"];
 
+/// How the reasons end for an `@import` that browsers do not follow.
+pub const IGNORED: &str = "is ignored by browsers";
+
 /// The reason given for every `@import` that browsers follow.
 pub const NOT_LOADED: &str = "@import target is not loaded";
 
@@ -110,13 +113,22 @@ pub fn build_for(sheets: &[(&str, &Sheet)], given: &Environment) -> Ir {
 
 /// Like [`build_for`], with what the stylesheets import in its place.
 pub fn build_linked(linked: &Linked, given: &Environment) -> Ir {
+    build_files(linked, Some(given))
+}
+
+/// Like [`build`], with what the stylesheets import in its place.
+pub fn build_imported(linked: &Linked) -> Ir {
+    build_files(linked, None)
+}
+
+fn build_files(linked: &Linked, given: Option<&Environment>) -> Ir {
     let sheets: Vec<_> = linked
         .sources
         .iter()
         .zip(&linked.sheets)
         .map(|(s, t)| (s.text.as_str(), t))
         .collect();
-    build_in(&sheets, &linked.roots, &linked.links, Some(given))
+    build_in(&sheets, &linked.roots, &linked.links, given)
 }
 
 fn all(sheets: &[(&str, &Sheet)]) -> Vec<usize> {

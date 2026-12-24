@@ -38,6 +38,21 @@ Five runs for 1,000 recipes and three for 4,000; two with `--split`.
 Time grows with the input, and nothing is cached between runs. With `--split`, most of it goes into creating
 files, about 8,900 in the last column. For response times while typing, see [editors](editors.md#speed).
 
+## Variants that change a slot
+
+A variant that changes a slot is written twice; [ADR 5](adr/0005-slot-variants.md) says why. This is the worst case: 1,000
+recipes like the ones above, from another generator, in which all five variants change the slot. Five runs each.
+
+| | No variant changes a slot | All of them do |
+| --- | --- | --- |
+| CSS written | 553 kB | 3.7 MB |
+| The same, with gzip | not measured | 207 kB |
+| `check`, with markup | 0.30 s | 0.68 s |
+| `compile` | 0.32 s | 0.58 s |
+
+Without the second copy and what it needs, the last column was 2.0 MB, 113 kB with gzip, 0.54 s and 0.39 s, but slots in deep
+nests could follow the wrong recipe.
+
 ## Not measured
 
 - **Other tools.** A fair comparison needs the same projects (landing page, catalog, dashboard, design system) built

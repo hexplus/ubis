@@ -375,7 +375,7 @@ impl Server {
                         })
                         .collect();
                     match s.check_markup(c, &markup) {
-                        Ok(more) => diagnostics.extend(more),
+                        Ok((more, _)) => diagnostics.extend(more),
                         Err(e) => problem = problem.or(Some(e)),
                     }
                     sources.extend(markup);
@@ -541,11 +541,33 @@ impl Server {
         Some(json!(show(&features::symbols(&d.text), &d.text)))
     }
 
-    /// Correct a misspelled name. The finding carries what to put.
+    /// Correct a misspelled name, which the finding carries, or ignore a finding
+    /// with a comment. In markup it depends on the language where one can be.
     fn actions(&self, p: &Value) -> Value {
         let address = &p["textDocument"]["uri"];
-        let mut out = Vec::new();
+        let (mut out, mut ignore) = (Vec::new(), Vec::new());
+        let document = self.document(p).filter(|d| !d.markup());
         for d in p["context"]["diagnostics"].as_array().into_iter().flatten() {
+            if let (Some(x), Some(code), Some(address)) =
+                (document, d["code"].as_str(), address.as_str())
+                && d["severity"] != 1
+                && !matches!(code, "UB0009" | "UB0010")
+            {
+                let line = d["range"]["start"]["line"].as_u64().unwrap_or(0) as usize;
+                let text = x.text.lines().nth(line).unwrap_or("");
+                let indent = &text[..text.len() - text.trim_start().len()];
+                let at = json!({ "line": line, "character": 0 });
+                let comment = format!("{indent}/* ubis-ignore {code}: reason */\n");
+                let mut edit = json!({ "changes": {} });
+                edit["changes"][address] =
+                    json!([{ "range": { "start": at, "end": at }, "newText": comment }]);
+                ignore.push(json!({
+                    "title": format!("Ignore {code} here"),
+                    "kind": "quickfix",
+                    "diagnostics": [d],
+                    "edit": edit,
+                }));
+            }
             let fix = &d["data"];
             let (Some(text), true) = (fix["text"].as_str(), fix["range"].is_object()) else {
                 continue;
@@ -562,6 +584,7 @@ impl Server {
                 "edit": edit,
             }));
         }
+        out.extend(ignore);
         json!(out)
     }
 }
@@ -680,7 +703,7 @@ fn diagnostic(
     let (first, others) = d.labels.split_first().expect("a finding has a place");
     let source = &sources[first.source];
     let mut message = d.message.clone();
-    for n in &d.notes {
+    for n in d.said() {
         message += &format!("\n{n}");
     }
     if let Some(h) = &d.help {

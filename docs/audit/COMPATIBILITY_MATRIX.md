@@ -1,0 +1,42 @@
+# Compatibility
+
+What automated tests confirm. An empty cell means that it was **not tested**, not that it fails.
+
+## Frameworks
+
+Versions are those in `examples/`, on 24 December 2026. Each runs in Chromium, Firefox and WebKit.
+
+| | Production build | Dev server, hot updates | Server or static rendering | Hydration |
+| --- | --- | --- | --- | --- |
+| HTML, JavaScript | Yes | | | |
+| React 19.3, Vite 8.4, TypeScript 7.1 | Yes | Yes | | |
+| Next.js 16.5, App Router | Yes | | Yes | Yes |
+| Vue 3.5 | Yes | Yes | | |
+| Svelte 5.63 | Yes | Yes | | |
+| SolidJS 1.9 | Yes | Yes | | |
+| SibuJS 5.3 | Yes | Yes | | |
+| Astro 7.5 | Yes | | Static | |
+| Angular 22.3, TypeScript 6.0 | Yes | | | |
+| Nuxt, SvelteKit, SolidStart, SolidJS 2, Lit, Web Components | | | | |
+
+## Build tools
+
+| | |
+| --- | --- |
+| Vite 8.4 | Plugin, tested |
+| Next.js, Angular and Astro with their own tools | They load the compiled file, tested |
+| Webpack, Rspack, Rollup, esbuild, Turbopack or PostCSS by themselves | Not tested. `ubis compile` before the build needs no plugin |
+
+## What the output needs
+
+| Feature in the output | When | Browsers |
+| --- | --- | --- |
+| `:where()`, `:is()` | Always | Chrome 88, Safari 14, Firefox 78 |
+| `@layer` | With `layer` | Chrome 99, Safari 15.4, Firefox 97 |
+| Style queries, `@container style()` | Variants with slots, where recipes of one kind alternate four times or more. Skipped by older browsers | Chrome 111, Safari 18, Firefox 151 |
+
+The versions are from documentation. Tests only run in the current browsers.
+
+## Systems
+
+CI tests Linux and Windows on every push. The macOS job of the last run was cancelled before it finished.

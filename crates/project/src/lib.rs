@@ -7,6 +7,8 @@ pub mod files;
 pub use config::Config;
 
 use std::path::{Path, PathBuf};
+use ubis_analysis::imports::link;
+use ubis_analysis::suppress::apply;
 use ubis_analysis::{Diagnostic, Source};
 use ubis_compiler::{
     Compilation, Options, Prune, Stylesheets, check_markup, check_split, load_imports,
@@ -102,6 +104,7 @@ impl Settings {
                 flat_slots: false,
                 prune,
                 split: c.split,
+                severity: c.severity,
             },
             out_dir,
             markup: c.markup,
@@ -111,14 +114,14 @@ impl Settings {
     }
 
     /// Findings about the class strings in `files`, whose positions count on
-    /// from the sources.
+    /// from the sources, and how many of them comments leave out.
     pub fn check_markup(
         &self,
         c: &Compilation,
         files: &[Source],
-    ) -> Result<Vec<Diagnostic>, String> {
+    ) -> Result<(Vec<Diagnostic>, usize), String> {
         let external = match &self.external_css {
-            Some(paths) => files::read_all(paths, &[".css"])?,
+            Some(paths) => link(files::read_all(paths, &[".css"])?, &files::imported).sources,
             None => Vec::new(),
         };
         let mut css = vec![c.css.as_str()];
@@ -130,6 +133,7 @@ impl Settings {
         let first = self.sources.len();
         let mut out = check_markup(&c.model, &c.names, &sheets, files, first);
         out.extend(check_split(c, files, first));
-        Ok(out)
+        let ignored = apply(&mut out, files, first, &self.options.severity, false, true);
+        Ok((out, ignored))
     }
 }

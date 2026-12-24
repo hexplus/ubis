@@ -122,6 +122,7 @@ build:
 | Two variants that exclude each other, `button primary danger` | Error |
 | Broken syntax that browsers would silently skip, such as `color red;`, in a `.ubis.css` file | Error |
 | A token whose value is not of its declared type | Error |
+| A property, value or selector that no browser knows: `colr: red`, `width: 20`, `:hvoer` | Warning |
 | Combined components that set the same property, and nobody decided which wins | Warning |
 | A token that does not exist, or a color where a length belongs | Warning |
 | A class that looks like a misspelled variant, `dnager` | Note; a warning once `externalCss` lists your other stylesheets |
@@ -136,8 +137,8 @@ It does not protect you from
   avoids that;
 - **what it cannot see**: class names put together at runtime, inline styles, scripts, and stylesheets it was not
   given;
-- **misspelled properties and invalid values**: `colr: red` and `color: 12px` are not reported. A linter
-  for ordinary CSS, such as Stylelint, can check the output for those;
+- **every wrong value**: in values with several parts, most mistakes go unnoticed. A linter for ordinary CSS, such as
+  Stylelint, can check the output for more;
 - **design mistakes**: it does not notice that text overflows or has too little contrast.
 
 For CSS without recipes, `explain` and `analyze` help you understand what happens, but prevent little.
@@ -269,10 +270,10 @@ that is tested.
 | | |
 | --- | --- |
 | Use | [Language and settings](docs/language.md), [`explain`](docs/explain.md), [diagnostics](docs/diagnostics.md), [editors](docs/editors.md), [migrating a project](docs/migration.md) |
-| State | [Status and limits](docs/status.md), [measurements](docs/benchmarks.md), [releasing](docs/releasing.md) |
+| State | [Audit and open work](docs/audit/IMPLEMENTATION_TRACKER.md), [status and limits](docs/status.md), [measurements](docs/benchmarks.md), [releasing](docs/releasing.md) |
 | How it works | [Cascade model](docs/cascade-model.md), [safety model](docs/safety-model.md), [prior art](docs/prior-art.md) |
 | For agents | [llms.txt](llms.txt) to use Ubis, [AGENTS.md](AGENTS.md) to work on it |
-| Decisions | [Rust](docs/adr/0001-rust.md), [small kernel](docs/adr/0002-kernel.md), [conditions without specificity](docs/adr/0003-zero-specificity-conditions.md), [variants as classes](docs/adr/0004-variants-as-classes.md), [variants of slots](docs/adr/0005-slot-variants.md), [pruning](docs/adr/0006-pruning.md), [splitting](docs/adr/0007-splitting.md), [playground](docs/adr/0008-playground.md) |
+| Decisions | [Rust](docs/adr/0001-rust.md), [small kernel](docs/adr/0002-kernel.md), [conditions without specificity](docs/adr/0003-zero-specificity-conditions.md), [variants as classes](docs/adr/0004-variants-as-classes.md), [variants of slots](docs/adr/0005-slot-variants.md), [pruning](docs/adr/0006-pruning.md), [splitting](docs/adr/0007-splitting.md), [playground](docs/adr/0008-playground.md), [what browsers accept](docs/adr/0009-validity-from-browsers.md) |
 
 ## Development
 

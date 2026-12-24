@@ -56,6 +56,7 @@ This file is for using Ubis in a project. For work on Ubis itself, read [AGENTS.
 - A variable that markup or a script sets needs `@property` or a fallback in `var()`.
 - Each recipe name exists once in the project. Imports do not scope names.
 - Other CSS is allowed in the same files and stays as it is.
+- To ignore a warning at one place, put `/* ubis-ignore UB0004: reason */` above it. Errors cannot be ignored. Correct the cause where you can.
 
 ## Writing markup
 
