@@ -175,6 +175,7 @@ Load `generated/ubis.css` like any stylesheet and write `class="button danger"`.
 | `ubis analyze` | Reports on any CSS file, whatever produced it. Never changes it |
 | `ubis optimize` | Rewrites any CSS file where a separate verifier confirms that nothing changes |
 | `ubis lsp` | Language server for editors |
+| `ubis mcp` | The questions above as tools for [AI agents](docs/agents.md). Writes nothing |
 | `ubis doctor` | Says what of a project can be read, what cannot, and what would help |
 
 To try Ubis without installing it, use the [playground](https://hexplus.github.io/ubis/). To try it on a project
@@ -276,7 +277,7 @@ that is tested.
 
 | | |
 | --- | --- |
-| Use | [Language and settings](docs/language.md), [`explain`](docs/explain.md), [renaming](docs/renaming.md), [impact](docs/impact.md), [verifying](docs/verifying.md), [diagnostics](docs/diagnostics.md), [editors](docs/editors.md), [migrating a project](docs/migration.md) |
+| Use | [Language and settings](docs/language.md), [`explain`](docs/explain.md), [renaming](docs/renaming.md), [impact](docs/impact.md), [verifying](docs/verifying.md), [diagnostics](docs/diagnostics.md), [editors](docs/editors.md), [AI agents and programs](docs/agents.md), [migrating a project](docs/migration.md) |
 | State | [Audit and open work](docs/audit/IMPLEMENTATION_TRACKER.md), [status and limits](docs/status.md), [measurements](docs/benchmarks.md), [releasing](docs/releasing.md) |
 | How it works | [Cascade model](docs/cascade-model.md), [safety model](docs/safety-model.md), [prior art](docs/prior-art.md) |
 | For agents | [llms.txt](llms.txt) to use Ubis, [AGENTS.md](AGENTS.md) to work on it |

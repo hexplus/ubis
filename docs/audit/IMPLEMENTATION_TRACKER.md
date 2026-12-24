@@ -36,7 +36,7 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 | [S2](#s2-a-graph-of-what-uses-what) | P2 | A graph of what uses what | | NOT_STARTED |
 | [F1](#f1-a-cache-between-runs) | P2 | A cache between runs | | NOT_STARTED |
 | [E2](#e2-other-build-tools) | P2 | Build tools other than Vite | | NOT_STARTED |
-| [E4](#e4-mcp-server) | P2 | MCP server | D2 | NOT_STARTED |
+| [E4](#e4-mcp-server) | P2 | MCP server | D2 | VERIFIED |
 | [S3](#s3-unused-tokens-and-keyframes) | P3 | Unused tokens and keyframes in recipes | S2 | NOT_STARTED |
 
 ## U1: Check any project
@@ -310,9 +310,12 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 
 - **Description:** `explain`, `check` and D2 as tools for agents.
 - **Accepted when:** it gives the same answers as the command line and reads only the project.
-- **Source:** none yet.
-- **Tests, evidence:** none yet.
-- **Remaining:** everything.
+- **Source:** `crates/cli/src/mcp.rs`, [agents](../agents.md)
+- **Tests:** `agents_get_the_answers_of_the_command_line` in `crates/cli/tests/cli.rs`
+- **Evidence:** Each tool runs the command itself, so there is no second way to an answer. The client of the official
+  TypeScript SDK 1.32 lists and calls the tools. Paths outside of the project are refused, and no argument can become an
+  option.
+- **Remaining:** It was not tried with a particular agent.
 
 ## V1: Comparison and corpus
 

@@ -5,6 +5,7 @@
 mod doctor;
 mod fix;
 mod impact;
+mod mcp;
 mod rename;
 mod report;
 mod verify;
@@ -91,6 +92,9 @@ enum Command {
     Explain(Box<ExplainArgs>),
     /// Say what of this project can be read, what cannot, and what would help
     Doctor(doctor::DoctorArgs),
+    /// Tools for AI agents, by the Model Context Protocol on standard input and
+    /// output. They write nothing
+    Mcp,
     /// Language server for editors, on standard input and output
     Lsp,
 }
@@ -266,6 +270,7 @@ fn run(command: Command) -> Result<bool> {
         Command::Fix(a) => fix::run(&a),
         Command::Rename(a) => rename::run(&a),
         Command::Doctor(a) => doctor::run(&a),
+        Command::Mcp => mcp::run(),
         Command::Impact(a) => impact::run(&a),
         Command::Verify(a) => verify::run(&a),
         Command::Compile(a) => compile_once(&a),

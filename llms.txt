@@ -106,6 +106,7 @@ ubis explain --html page.html --select "#save" --property color --state hover --
 - `ubis rename .btn .button --dry-run`: a diff that renames a class in styles, markup and scripts; also `#id`, `--property` and `@animation`. Look at every place under "not changed"
 - `ubis impact --gap`: before you change a class, `--property`, `@animation`, file or `FILE:LINE`, lists the rules and the elements in markup that depend on it, and what is not known. `ubis impact --since HEAD` does it for your changes
 - `ubis verify --since HEAD`: after you moved, split or cleaned up CSS, proves that every element gets the same styles, or lists what may differ. `ubis verify old.css new.css` compares two files. "Not proven" does not mean different
+- `ubis mcp`: these questions as tools of the Model Context Protocol, for agents that run no commands. They write nothing
 - `ubis analyze dist/app.css`: a report on any CSS; never changes it
 - `ubis optimize --input app.css --dry-run`: verified rewrites. They save very little
 
@@ -117,6 +118,7 @@ ubis explain --html page.html --select "#save" --property color --state hover --
 - [Renaming](docs/renaming.md): what `ubis rename` changes, and what it leaves to you
 - [Impact](docs/impact.md): what `ubis impact` follows, and what it cannot
 - [Verifying](docs/verifying.md): what `ubis verify` proves, and its limits
+- [AI agents and programs](docs/agents.md): a way of working, `ubis mcp`, JSON and exit codes
 - [Diagnostics](docs/diagnostics.md): every code, and how markup is checked
 - [Explain](docs/explain.md): every option, and what the answers mean
 - [Migration](docs/migration.md): moving from CSS Modules or Tailwind

@@ -1799,6 +1799,8 @@ fn doctor_says_what_is_missing() {
     d.write("src/x.scss", "$a: 1;");
     d.write("dist/x.css", ".a{top:0}");
     d.write("node_modules/bulma/css/bulma.css", "");
+    // Some file systems have coarse times.
+    std::thread::sleep(Duration::from_millis(1100));
     d.write(
         "a.module.css",
         ".a{top:0}\n/*# sourceMappingURL=nope.map */",
@@ -1832,4 +1834,124 @@ fn doctor_says_what_is_missing() {
     );
     d.write("ubis.config.json", "{");
     assert_eq!(d.code("doctor"), 1);
+}
+
+/// What `ubis mcp` answers to these messages, one for each line.
+fn mcp(d: &Dir, messages: &str) -> Vec<serde_json::Value> {
+    use std::io::Write;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_ubis"))
+        .arg("mcp")
+        .current_dir(&d.0)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    input.write_all(messages.as_bytes()).unwrap();
+    drop(input);
+    let o = child.wait_with_output().unwrap();
+    assert!(o.status.success());
+    let text = String::from_utf8(o.stdout).unwrap();
+    text.lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
+}
+
+#[test]
+fn agents_get_the_answers_of_the_command_line() {
+    let d = Dir::new("mcp");
+    d.write("a.css", ".a { colr: red }\n.a { gap: var(--g) }");
+    d.write("--strict", "");
+    d.write("p.html", "<html><body><p class=\"a\">x</p></body></html>");
+    let call = |name: &str, arguments: serde_json::Value| {
+        let message = serde_json::json!({
+            "jsonrpc": "2.0", "id": 7, "method": "tools/call",
+            "params": { "name": name, "arguments": arguments },
+        });
+        let mut all = mcp(&d, &format!("{message}\n"));
+        assert_eq!(all.len(), 1);
+        let v = all.remove(0);
+        assert_eq!(v["id"], 7);
+        let result = &v["result"];
+        (
+            result["content"][0]["text"].as_str().unwrap().to_string(),
+            result["isError"].as_bool().unwrap(),
+        )
+    };
+
+    let all = mcp(
+        &d,
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}\n\
+         {\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n\
+         \n\
+         {\"jsonrpc\":\"2.0\",\"id\":\"b\",\"method\":\"tools/list\"}\n\
+         {\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"resources/list\"}\n\
+         {broken\n\
+         7\n\
+         {\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"compile\"}}\n",
+    );
+    assert_eq!(all.len(), 6);
+    assert_eq!(all[0]["result"]["protocolVersion"], "2025-06-18");
+    assert_eq!(all[1]["id"], "b");
+    for t in all[1]["result"]["tools"].as_array().unwrap() {
+        assert_eq!(t["annotations"]["readOnlyHint"], true);
+        assert_eq!(t["inputSchema"]["type"], "object");
+    }
+    let codes: Vec<_> = all[2..].iter().map(|v| &v["error"]["code"]).collect();
+    assert_eq!(codes, [-32601, -32700, -32600, -32602]);
+
+    let (text, bad) = call("check", serde_json::json!({}));
+    let same = d.run("check");
+    assert!(!bad);
+    assert!(text.contains("UB0004"), "{text}");
+    for line in String::from_utf8(same.stdout).unwrap().lines() {
+        assert!(text.contains(line), "{line}\n{text}");
+    }
+    let given =
+        serde_json::json!({ "property": "gap", "html": "p.html", "css": ["a.css"], "select": "p" });
+    let (text, bad) = call("explain", given);
+    assert!(!bad && text.contains("wins"), "{text}");
+    let (text, bad) = call(
+        "preview_rename",
+        serde_json::json!({ "old": ".a", "new": ".b" }),
+    );
+    assert!(!bad && text.contains("+.b { colr: red }"), "{text}");
+    let (text, _) = call("preview_fix", serde_json::json!({ "suggested": true }));
+    assert!(text.contains("+.a { color: red }"), "{text}");
+    assert!(d.read("a.css").starts_with(".a { colr: red }"));
+
+    // An argument is never an option, and nothing outside is read.
+    let (text, bad) = call("check", serde_json::json!({ "paths": ["--strict"] }));
+    assert!(bad && !text.contains("Usage"), "{text}");
+    for (tool, given, want) in [
+        (
+            "check",
+            serde_json::json!({ "paths": ["../x.css"] }),
+            "is not in the project",
+        ),
+        (
+            "explain",
+            serde_json::json!({ "property": "gap", "html": "/etc/x.html" }),
+            "is not in the project",
+        ),
+        (
+            "check",
+            serde_json::json!({ "paths": "a.css" }),
+            "wrong type",
+        ),
+        (
+            "check",
+            serde_json::json!({ "baseline": "a.css" }),
+            "no argument",
+        ),
+        ("explain", serde_json::json!({}), "is missing"),
+        (
+            "check",
+            serde_json::json!({ "since": "--output=x" }),
+            "error",
+        ),
+    ] {
+        let (text, bad) = call(tool, given);
+        assert!(bad && text.contains(want), "{want}\n{text}");
+    }
 }

@@ -27,6 +27,7 @@
 | [`impact`](impact.md): what depends on a name, a rule, a file or a change | Yes, except for recipes; compared with browsers on random pages |
 | Vite plugin: hot updates, overlay, build errors, `vite build --watch` | Yes; not published |
 | Language server, `ubis lsp`, and a VS Code extension | Yes; not published. See [editors](editors.md) |
+| [`mcp`](agents.md): tools for AI agents | Yes; tried with the official TypeScript SDK, not with a particular agent |
 | [Playground](https://hexplus.github.io/ubis/) in the browser | Yes, in the three browsers. One stylesheet and one page; no `prune`, `split` or imports |
 | npm packages with prebuilt programs | The packing works; not published. See [releasing](releasing.md) |
 
