@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  NEXT_TELEMETRY_DISABLED: "1"
+  ASTRO_TELEMETRY_DISABLED: "1"
+  NG_CLI_ANALYTICS: "false"
+
+jobs:
+  # Cheap and quick. The expensive machines only start when it passes.
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - run: cargo +stable fmt --all --check
+      - run: cargo +stable clippy --workspace --all-targets --locked -- -D warnings
+      # The oldest version Cargo.toml promises.
+      - run: rustup toolchain install 1.88 --profile minimal
+      - run: cargo +1.88 check --workspace --all-targets --locked
+
+  test:
+    needs: lint
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            node: 22 # the oldest version the README promises
+          - os: macos-latest
+            node: 26
+          - os: windows-latest
+            node: 26
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo test --workspace --locked
+      - name: Build what the browser tests run
+        run: |
+          cargo build --release --locked
+          cargo build --release --locked -p ubis-cli --example oracle
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: "**/package-lock.json"
+      - name: Install examples
+        run: |
+          for d in react-vite vite-frameworks next astro angular; do
+            (cd "examples/$d" && npm ci --no-audit --no-fund)
+          done
+      - name: Install browsers
+        working-directory: tests/browser
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium firefox webkit
+      - name: Browser tests
+        working-directory: tests/browser
+        run: npm test
+
+  # Downloads a VS Code and runs the extension in it.
+  vscode:
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo build --locked
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+      - working-directory: editors/vscode
+        run: |
+          npm ci --no-audit --no-fund
+          xvfb-run -a npm test
+          npm run package

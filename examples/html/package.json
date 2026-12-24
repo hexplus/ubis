@@ -1,0 +1,7 @@
+{
+  "name": "example-html",
+  "private": true,
+  "scripts": {
+    "build": "cargo run --quiet --release -p ubis-cli -- compile --strict --input ../styles --out-dir generated"
+  }
+}

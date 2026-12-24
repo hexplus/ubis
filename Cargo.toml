@@ -1,0 +1,25 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+ubis-cascade = { path = "crates/cascade" }
+ubis-syntax = { path = "crates/syntax" }
+ubis-compiler = { path = "crates/compiler" }
+ubis-analysis = { path = "crates/analysis" }
+ubis-lsp = { path = "crates/lsp" }
+ubis-project = { path = "crates/project" }
+ubis-optimizer = { path = "crates/optimizer" }
+cssparser = "0.38"
+serde_json = { version = "1", features = ["preserve_order"] }
+clap = { version = "4", features = ["derive"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"

@@ -1,0 +1,28 @@
+{
+  "name": "app",
+  "private": true,
+  "scripts": {
+    "styles": "cargo run --quiet --release -p ubis-cli -- compile --strict --input ../styles --out-dir src/generated",
+    "build": "npm run styles && ng build",
+    "start": "npm run styles && ng serve"
+  },
+  "version": "0.0.0",
+  "packageManager": "npm@11.21.3",
+  "dependencies": {
+    "@angular/common": "^22.3.0",
+    "@angular/compiler": "^22.3.0",
+    "@angular/core": "^22.3.0",
+    "@angular/forms": "^22.3.0",
+    "@angular/platform-browser": "^22.3.0",
+    "@angular/router": "^22.3.0",
+    "rxjs": "~7.8.0",
+    "tslib": "^2.3.0"
+  },
+  "devDependencies": {
+    "@angular/build": "^22.3.2",
+    "@angular/cli": "^22.3.2",
+    "@angular/compiler-cli": "^22.3.0",
+    "prettier": "^3.8.1",
+    "typescript": "~6.0.2"
+  }
+}

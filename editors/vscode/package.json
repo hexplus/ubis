@@ -1,0 +1,96 @@
+{
+  "name": "ubis",
+  "displayName": "Ubis",
+  "description": "Completion, checks and navigation for .ubis.css files and the classes they define",
+  "version": "0.1.0",
+  "publisher": "hexplus",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hexplus/ubis.git",
+    "directory": "editors/vscode"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters"
+  ],
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "workspaceContains:**/ubis.config.json"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Ubis runs the compiler that the workspace installs or names."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "ubis",
+        "aliases": [
+          "Ubis CSS"
+        ],
+        "extensions": [
+          ".ubis.css"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "ubis",
+        "scopeName": "source.css.ubis",
+        "path": "./ubis.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "Ubis",
+      "properties": {
+        "ubis.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "The `ubis` program: a command, or a path relative to the first workspace folder. If empty, the one from the package `ubis-cli` in the workspace is used, and otherwise the command `ubis`."
+        },
+        "ubis.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "description": "Log the communication with the language server."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "ubis.restart",
+        "title": "Restart Language Server",
+        "category": "Ubis"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "esbuild extension.js --bundle --platform=node --format=cjs --external:vscode --main-fields=module,main --minify --outfile=dist/extension.js",
+    "test": "npm run build && node test/run.mjs",
+    "package": "npm run build && vsce package --no-dependencies --out dist/ubis.vsix"
+  },
+  "devDependencies": {
+    "@vscode/test-electron": "^4.0.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "vscode-css-languageservice": "^6.3.10",
+    "vscode-languageclient": "^12.0.0",
+    "vscode-languageserver-textdocument": "^1.0.16",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.4.1"
+  }
+}

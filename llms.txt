@@ -1,0 +1,117 @@
+# Ubis
+
+> A CSS compiler and analyzer: a command-line program with a Vite plugin and a VS Code extension. Components are written as recipes in `.ubis.css` files and used as plain classes. Ubis compiles them to ordinary CSS, reports conflicts between components and mistakes in markup, and explains why a declaration wins, for any CSS. Nothing of it has to run in the page.
+
+It is not a CSS framework: it has no ready-made components and no utility classes. It is not published. The program is built from the repository with `cargo install --path crates/cli` (Rust 1.88 or later).
+
+This file is for using Ubis in a project. For work on Ubis itself, read [AGENTS.md](AGENTS.md).
+
+## Set up
+
+`ubis init` writes `ubis.config.json` and a sample recipe. A typical configuration:
+
+```json
+{ "input": ["styles"], "outDir": "generated", "markup": ["src"], "externalCss": [] }
+```
+
+`ubis compile` writes `generated/ubis.css`; load it once, like any stylesheet. Never edit the output directory. `externalCss` lists all other stylesheets in use; `[]` says there are none, so that misspelled classes become warnings.
+
+## Writing styles
+
+```css
+@import "./tokens.ubis.css";
+
+@recipe button {
+  @axis tone(plain, danger) default(plain);
+  @axis size(sm, lg);
+  @slot icon { inline-size: 1em; }
+
+  padding: var(--space-2);
+  &:hover { opacity: 0.9; }
+
+  @variant tone(danger) {
+    color: var(--danger);
+    @slot icon { fill: currentColor; }
+  }
+  @variant tone(danger) size(lg) { font-weight: 700; }
+  @variant size(sm, lg) { min-block-size: 2rem; }
+}
+
+@recipe icon-button {
+  @compose button;
+  padding: 0;
+}
+```
+
+```css
+/* tokens.ubis.css */
+@tokens color { --danger: #b3261e; }
+@tokens length { --space-2: 0.5rem; }
+@theme dark (prefers-color-scheme: dark) { --danger: #ff8a80; }
+```
+
+- Within a recipe, all variants weigh the same and position decides: base, slots, single variants, compound variants. A nested selector such as `&:hover` weighs more than a variant.
+- If composed recipes set the same property, set it in the composing recipe, or write `@override property;` to accept the order. Do not add `@override` for anything else.
+- Only `@media`, `@supports`, `@container` and `@starting-style` can be nested in a recipe. Put `@keyframes`, `@property` and `@layer` at the top level.
+- A variable that markup or a script sets needs `@property` or a fallback in `var()`.
+- Each recipe name exists once in the project. Imports do not scope names.
+- Other CSS is allowed in the same files and stays as it is.
+
+## Writing markup
+
+```html
+<button class="button icon-button danger lg"><i class="button__icon"></i></button>
+```
+
+- The recipe's name is the class. Values of axes are classes next to it, in any order. If a short value is ambiguous, write `tone:danger`.
+- At most one value per axis on an element. A default does not have to be written.
+- A slot is `recipe__slot`. Modifiers go on the recipe's element, never on the slot.
+- A recipe with `@compose` needs the classes of the composed recipes on the element as well.
+- In JavaScript, `classes("button", { tone: "danger" })` from the generated `recipes.js` returns the class string, with types.
+- With `"prune": true`, write modifiers in full in the source. Do not put them together from pieces, and do not take them from data: what cannot be found can be left out. `"keep": ["button danger"]` lists exceptions.
+
+## Checking your work
+
+Run `ubis check` after every change to styles or markup. It checks the styles, and class strings in the files under `markup`. It writes nothing.
+
+- Exit code 0: success. 1: findings that fail the command. 2: wrong usage or unreadable files.
+- Conflicts between components (UB2102) are warnings. Use `--strict` to make warnings fail.
+- `--format json` gives output to parse.
+- "(possible)" in a finding means that it depends on something Ubis cannot see.
+- Class strings built at runtime are not checked.
+
+## Asking why a style wins
+
+```sh
+ubis explain --recipe button --variant tone=danger --property color
+ubis explain --css app.css --class btn --property color
+ubis explain --css app.css --html page.html --select "#save" --property color --state hover --media "width: 800px"
+```
+
+- The first is for a recipe, the others for any CSS. An HTML file leaves the least open. It is the page as the browser shows it in its developer tools, with all end tags; the selector has to match one element.
+- Without a file: `--exact` if the element has no other classes and attributes (`--tag`, `--attr name=value`), and `--parent "div.card"` for each element around it, nearest first, up to `html`.
+- The situation, for all of them: `--state hover` (or `none`), `--media "width: 800px"` (or `"prefers-color-scheme: dark"`, `print`), `--container "width: 400px"` (or `none`), `--supports all` (or `"not display: grid"`). With `--html`, also the state of another element: `--state "#menu:checked"`.
+- In JSON, `answer` is `wins`, `unset`, `depends` or `undecided`. The last two mean that something is open: describe more of the situation, and do not guess.
+
+## Other commands
+
+- `ubis compile`: writes the CSS, a source map, a manifest and the typed helper. `ubis watch` does it on every change
+- `ubis analyze dist/app.css`: a report on any CSS; never changes it
+- `ubis optimize --input app.css --dry-run`: verified rewrites. They save very little
+
+## Docs
+
+- [Language and configuration](docs/language.md): the whole syntax, the emitted CSS, every setting
+- [Diagnostics](docs/diagnostics.md): every code, and how markup is checked
+- [Explain](docs/explain.md): every option, and what the answers mean
+- [Migration](docs/migration.md): moving from CSS Modules or Tailwind
+- [Vite plugin](packages/vite/README.md): options and limits
+- [Editors](docs/editors.md): VS Code extension and language server
+- [Status and limits](docs/status.md): what is tested, and what does not exist
+
+## Optional
+
+- [Cascade model](docs/cascade-model.md): what the analysis can decide
+- [Safety model](docs/safety-model.md): why the optimizer's rewrites change nothing
+- [Measurements](docs/benchmarks.md): speed and size
+- [Prior art](docs/prior-art.md): what other tools do

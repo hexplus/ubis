@@ -1,0 +1,7 @@
+{
+  "input": ["../styles"],
+  "outDir": "src/generated",
+  "markup": ["src"],
+  "externalCss": [],
+  "strict": true
+}

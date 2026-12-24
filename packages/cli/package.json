@@ -1,0 +1,12 @@
+{
+  "name": "ubis-cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The ubis CSS compiler and analyzer, as a prebuilt program",
+  "license": "MIT",
+  "bin": { "ubis": "bin.js" },
+  "main": "index.js",
+  "types": "index.d.ts",
+  "files": ["bin.js", "index.js", "index.d.ts"],
+  "engines": { "node": ">=22" }
+}

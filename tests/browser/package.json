@@ -1,0 +1,12 @@
+{
+  "name": "ubis-browser-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-concurrency=4 \"*.test.mjs\""
+  },
+  "devDependencies": {
+    "@jridgewell/trace-mapping": "^0.3.31",
+    "playwright": "^1.66.1"
+  }
+}

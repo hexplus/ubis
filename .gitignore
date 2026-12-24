@@ -1,0 +1,11 @@
+/target/
+node_modules/
+dist/
+generated/
+test-results/
+.next/
+.astro/
+.angular/
+next-env.d.ts
+.vscode-test/
+/stress/
