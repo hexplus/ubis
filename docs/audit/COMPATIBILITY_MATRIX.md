@@ -25,7 +25,10 @@ Versions are those in `examples/`, on 24 December 2026. Each runs in Chromium, F
 | --- | --- |
 | Vite 8.4 | Plugin, tested |
 | Next.js, Angular and Astro with their own tools | They load the compiled file, tested |
-| Webpack, Rspack, Rollup, esbuild, Turbopack or PostCSS by themselves | Not tested. `ubis compile` before the build needs no plugin |
+| webpack 5.114, Rspack 2.3, esbuild 0.28, PostCSS 8.5 with cssnano 10 | Production build of the compiled file, minified, tested |
+| Turbopack | Tested as part of Next.js |
+| Rollup by itself | It has no CSS of its own. Not tested |
+| Parcel 2.16 | Not tested: with the dependencies of 24 December 2026 it stops before it reads a file |
 
 ## What the output needs
 

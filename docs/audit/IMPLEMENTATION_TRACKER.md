@@ -35,7 +35,7 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 | [D2](#d2-impact-of-a-change) | P2 | Impact of a change | U1 | VERIFIED |
 | [S2](#s2-a-graph-of-what-uses-what) | P2 | A graph of what uses what | | NOT_STARTED |
 | [F1](#f1-a-cache-between-runs) | P2 | A cache between runs | | DEFERRED |
-| [E2](#e2-other-build-tools) | P2 | Build tools other than Vite | | NOT_STARTED |
+| [E2](#e2-other-build-tools) | P2 | Build tools other than Vite | | VERIFIED |
 | [E4](#e4-mcp-server) | P2 | MCP server | D2 | VERIFIED |
 | [S3](#s3-unused-tokens-and-keyframes) | P3 | Unused tokens and keyframes in recipes | S2 | NOT_STARTED |
 
@@ -296,9 +296,13 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 
 - **Description:** Try the command line with build tools other than Vite, and write adapters where that is not enough.
 - **Accepted when:** an example with each is built by the browser tests.
-- **Source:** `packages/`, `examples/`
-- **Tests, evidence:** none yet.
-- **Remaining:** everything.
+- **Source:** `examples/bundlers`; addresses of webpack in `crates/project/src/origins.rs`
+- **Tests:** `tests/browser/bundlers.test.mjs`; `addresses_of_webpack_are_files` in `crates/cli/tests/cli.rs`
+- **Evidence:** One page, built and minified by webpack, Rspack, esbuild and PostCSS with cssnano, looks and reacts the
+  same in three engines. No adapter was needed. Findings in the output of each name the file that somebody wrote.
+  `ubis verify` proves the output of webpack to be the same as its input; the others write shorthands or
+  numbers in another way, which it does not compare.
+- **Remaining:** Parcel did not run. The dev servers of these tools were not tried.
 
 ## E3: A first release
 

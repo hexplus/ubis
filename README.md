@@ -227,7 +227,8 @@ import ubis from "vite-plugin-ubis";
 export default { plugins: [ubis()] };
 ```
 
-**Other build tools.** Run `ubis watch` next to the dev server and `ubis compile` before a build.
+**Other build tools.** Run `ubis watch` next to the dev server and `ubis compile` before a build, and import the output
+like any stylesheet. [examples/bundlers](examples/bundlers/build.mjs) does it with webpack, Rspack, esbuild and PostCSS.
 
 **VS Code.** In any project, the extension shows findings while you type and corrects them, shows the rules behind a
 class, finds where it is used and renames it everywhere. See [docs/editors.md](docs/editors.md).
@@ -241,6 +242,7 @@ that is tested.
 | --- | --- |
 | The compiler and all commands above | Work. Tested in Chromium, Firefox and WebKit, also with random styles and pages |
 | Plain HTML, React, Next.js, Vue, Svelte, SolidJS, SibuJS, Astro, Angular | Tested with an example each, in the same browsers |
+| webpack, Rspack, esbuild, PostCSS | Tested with one page, built for production, in the same browsers |
 | Nuxt, SvelteKit, SolidJS 2 | Not tested |
 | [Playground](https://hexplus.github.io/ubis/) | Works in the three browsers, for one stylesheet and one page |
 | Vite plugin, VS Code extension | Work, built from this repository |
@@ -294,7 +296,7 @@ The browser tests compare what Ubis claims with real browsers. They need Node 22
 ```sh
 rustup target add wasm32-wasip1    # for the playground
 cargo build --release && cargo build --release -p ubis-cli --example oracle
-for d in react-vite vite-frameworks next astro angular; do (cd examples/$d && npm ci); done
+for d in react-vite vite-frameworks next astro angular bundlers; do (cd examples/$d && npm ci); done
 cd tests/browser && npm ci && npx playwright install && npm test
 ```
 

@@ -1836,6 +1836,32 @@ fn doctor_says_what_is_missing() {
     assert_eq!(d.code("doctor"), 1);
 }
 
+#[test]
+fn addresses_of_webpack_are_files() {
+    let d = Dir::new("webpack");
+    d.write("app/package.json", "{}");
+    d.write("app/src/a.css", ".a {\n  colr: red;\n}");
+    d.write(
+        "app/dist/a.css",
+        ".a{colr:red}\n/*# sourceMappingURL=a.css.map*/",
+    );
+    for (address, want) in [
+        ("webpack://name/./src/a.css", "from app/src/a.css:2:3"),
+        ("webpack:///./src/a.css?4f2a", "from app/src/a.css:2:3"),
+        (
+            "webpack://name/./src/b.css",
+            "from webpack://name/./src/b.css:2",
+        ),
+    ] {
+        let map = serde_json::json!({
+            "version": 3, "sources": [address], "names": [], "mappings": "GACE",
+        });
+        d.write("app/dist/a.css.map", &map.to_string());
+        let text = d.ok("check app/dist/a.css");
+        assert!(text.contains(want), "{text}");
+    }
+}
+
 /// What `ubis mcp` answers to these messages, one for each line.
 fn mcp(d: &Dir, messages: &str) -> Vec<serde_json::Value> {
     use std::io::Write;

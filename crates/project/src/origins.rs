@@ -126,18 +126,36 @@ fn file(dir: &Path, address: &str) -> Option<PathBuf> {
     if name.is_empty() || name.ends_with('/') {
         return None;
     }
+    if let Some(rest) = name.strip_prefix("webpack://") {
+        return packed(dir, rest);
+    }
     let path = match name.strip_prefix("file://") {
         // `file:///C:/a` and `file:///a`
         Some(p) if p.as_bytes().get(2) == Some(&b':') => PathBuf::from(&p[1..]),
         Some(p) => PathBuf::from(p),
-        // `C:/a` has a letter, and `webpack:` more.
+        // `C:/a` has a letter, and `https:` more.
         None if name.find(':').is_some_and(|i| i > 1) => return None,
         None => dir.join(&name),
     };
-    let path = clean(&path);
+    Some(short(clean(&path)))
+}
+
+fn short(path: PathBuf) -> PathBuf {
     let here = std::env::current_dir().ok();
     let below = here.and_then(|h| path.strip_prefix(h).ok().map(Path::to_path_buf));
-    Some(below.unwrap_or(path))
+    below.unwrap_or(path)
+}
+
+/// What webpack and Rspack write: `webpack://name/./src/a.css`, from the
+/// directory of the project, which the address does not say.
+fn packed(dir: &Path, rest: &str) -> Option<PathBuf> {
+    let (_, name) = rest.split_once('/')?;
+    // After `?` is something that tells files of the same name apart.
+    let name = name.split('?').next().unwrap_or(name);
+    let there = |d: &Path| Some(clean(&d.join(name))).filter(|p| p.is_file());
+    let dir = clean(&std::env::current_dir().ok()?.join(dir));
+    let mut projects = dir.ancestors().filter(|d| d.join("package.json").is_file());
+    projects.find_map(there).map(short)
 }
 
 /// The text of a file with styles below the current directory.

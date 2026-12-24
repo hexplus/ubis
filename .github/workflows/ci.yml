@@ -71,7 +71,7 @@ jobs:
           cache-dependency-path: "**/package-lock.json"
       - name: Install examples
         run: |
-          for d in react-vite vite-frameworks next astro angular; do
+          for d in react-vite vite-frameworks next astro angular bundlers; do
             (cd "examples/$d" && npm ci --no-audit --no-fund)
           done
       - name: Install browsers

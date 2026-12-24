@@ -66,7 +66,8 @@ warning[UB0004] (possible): no tested browser knows the property `backgroud`
   help: did you mean `background`?
 ```
 
-The map can be in the CSS or in a file next to it; maps on other servers are not fetched. Some compilers only record where
+The map can be in the CSS or in a file next to it; maps on other servers are not fetched. Addresses such as
+`webpack://app/./src/a.css` are looked up from the nearest `package.json` that has such a file. Some compilers only record where
 a rule begins. Then it says, for example, `from src/app.scss:3, or below`. In JSON, a location has an `origin`. In SARIF,
 the source is the main location, because services show findings only in files of the repository. `explain` and `fix` name
 the source too, but `fix` does not change it.
