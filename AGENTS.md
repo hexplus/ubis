@@ -18,11 +18,12 @@ what it does, and [docs/status.md](docs/status.md) what is tested and what is mi
 | `crates/project` | `ubis.config.json` and reading files; shared by the command line and the language server |
 | `crates/lsp` | The language server, `ubis lsp` |
 | `crates/cli` | The program, and tests of it from the outside |
+| `crates/playground`, `playground/` | What runs in the browser for the playground, and its page. `tools/build-playground.mjs` builds them |
 | `packages/`, `editors/vscode/` | npm packages, Vite plugin, VS Code extension |
 | `tests/browser/` | Compares what Ubis claims with Chromium, Firefox and WebKit |
 | `examples/` | Projects with each framework, which the browser tests build; `styles/` is shared by them |
 | `fixtures/` | Stylesheets for tests |
-| `tools/` | Scripts that generate the property data, and pack and try the npm packages |
+| `tools/` | Scripts that generate the property data, pack and try the npm packages, and build the playground |
 | `docs/` | One page for each subject; decisions are in `docs/adr/` |
 
 ## Commands

@@ -1,7 +1,8 @@
 # `ubis explain`
 
 Says which declaration wins for one property of one element, and why. It reads the source, so nothing has to be
-rendered. "Wins" always means "among the files given".
+rendered. "Wins" always means "among the files given". The [playground](https://hexplus.github.io/ubis/) answers the
+same question for code that you paste.
 
 There are four ways to say which element is meant:
 

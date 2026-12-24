@@ -2,12 +2,15 @@
 
 **A compiler and analyzer for CSS that finds conflicts between styles when you build, not when a user sees them.**
 
+**▶ [Open the playground](https://hexplus.github.io/ubis/)**: paste CSS and HTML, click an element, and see which
+declaration wins and why. It runs in your browser: nothing to install, and what you type is not sent anywhere.
+
 You write components with variants in CSS files. Ubis turns them into ordinary CSS with plain class names, checks
 the markup that uses them, and says why a declaration wins. It is a command-line program written in Rust, with a
 Vite plugin and a VS Code extension.
 
-**Status: early.** What is described here works and is tested, but nothing is published: you build it from this
-repository. See [what is ready](#what-is-ready).
+**Status: early.** What is described here works and is tested, but there is no release yet: you build it from
+this repository. See [what is ready](#what-is-ready).
 
 ## What it is
 
@@ -167,7 +170,8 @@ Load `generated/ubis.css` like any stylesheet and write `class="button danger"`.
 | `ubis optimize` | Rewrites any CSS file where a separate verifier confirms that nothing changes |
 | `ubis lsp` | Language server for editors |
 
-To try Ubis without adopting it, run `ubis analyze` and `ubis explain` on CSS you already have.
+To try Ubis without installing it, use the [playground](https://hexplus.github.io/ubis/). To try it on a project
+without adopting it, run `ubis analyze` and `ubis explain` on the CSS you already have.
 
 ## Recipes
 
@@ -229,6 +233,7 @@ that is tested.
 | The compiler and all commands above | Work. Tested in Chromium, Firefox and WebKit, also with random styles and pages |
 | Plain HTML, React, Next.js, Vue, Svelte, SolidJS, SibuJS, Astro, Angular | Tested with an example each, in the same browsers |
 | Nuxt, SvelteKit, SolidJS 2 | Not tested |
+| [Playground](https://hexplus.github.io/ubis/) | Works in the three browsers, for one stylesheet and one page |
 | Vite plugin, VS Code extension | Work, built from this repository |
 | Other editors | Can start `ubis lsp`, but none has been tried |
 | npm packages, a release | Do not exist yet |
@@ -267,7 +272,7 @@ that is tested.
 | State | [Status and limits](docs/status.md), [measurements](docs/benchmarks.md), [releasing](docs/releasing.md) |
 | How it works | [Cascade model](docs/cascade-model.md), [safety model](docs/safety-model.md), [prior art](docs/prior-art.md) |
 | For agents | [llms.txt](llms.txt) to use Ubis, [AGENTS.md](AGENTS.md) to work on it |
-| Decisions | [Rust](docs/adr/0001-rust.md), [small kernel](docs/adr/0002-kernel.md), [conditions without specificity](docs/adr/0003-zero-specificity-conditions.md), [variants as classes](docs/adr/0004-variants-as-classes.md), [variants of slots](docs/adr/0005-slot-variants.md), [pruning](docs/adr/0006-pruning.md), [splitting](docs/adr/0007-splitting.md) |
+| Decisions | [Rust](docs/adr/0001-rust.md), [small kernel](docs/adr/0002-kernel.md), [conditions without specificity](docs/adr/0003-zero-specificity-conditions.md), [variants as classes](docs/adr/0004-variants-as-classes.md), [variants of slots](docs/adr/0005-slot-variants.md), [pruning](docs/adr/0006-pruning.md), [splitting](docs/adr/0007-splitting.md), [playground](docs/adr/0008-playground.md) |
 
 ## Development
 
@@ -278,6 +283,7 @@ cargo test --workspace
 The browser tests compare what Ubis claims with real browsers. They need Node 22 or later:
 
 ```sh
+rustup target add wasm32-wasip1    # for the playground
 cargo build --release && cargo build --release -p ubis-cli --example oracle
 for d in react-vite vite-frameworks next astro angular; do (cd examples/$d && npm ci); done
 cd tests/browser && npm ci && npx playwright install && npm test
@@ -285,6 +291,8 @@ cd tests/browser && npm ci && npx playwright install && npm test
 
 `SEED=n` tries other random inputs. A longer fuzz run:
 `FUZZ_SEED=n FUZZ_RUNS=100000 cargo test --release -p ubis-cli --test fuzz`.
+
+`node tools/build-playground.mjs` builds the playground into `playground/dist`, for any web server.
 
 The extension has [tests of its own](docs/editors.md#vs-code).
 

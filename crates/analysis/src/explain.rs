@@ -1,10 +1,11 @@
 //! "Which declaration wins, and why?" for one described element.
 
-use crate::ir::{Ir, Namespace};
+use crate::ir::{Ir, NOT_LOADED, Namespace};
 pub use crate::matching::is_state;
 use crate::matching::{doubts, matches, matches_in, settle, valid_in};
 use crate::page::Page;
 use crate::states::foreign;
+use serde_json::{Value, json};
 use std::cmp::{Ordering, Reverse};
 use std::collections::BTreeSet;
 use ubis_cascade::Tri;
@@ -123,6 +124,68 @@ impl Explanation {
             Answer::Wins
         } else {
             Answer::Depends
+        }
+    }
+
+    /// Everything there is to say, in words. `place` tells where the
+    /// declaration with this index was written.
+    pub fn to_json(&self, ir: &Ir, property: &str, place: &dyn Fn(usize) -> String) -> Value {
+        let row = |(i, c): (usize, &Candidate)| {
+            let d = &ir.decls[c.decl];
+            let r = ir.rule_of(d);
+            json!({
+                "role": self.role(i),
+                "property": d.name,
+                "value": d.value,
+                "important": d.important,
+                "selector": r.text,
+                "specificity": c.precedence.specificity.map(|s| s.to_string()),
+                "conditions": r.conditions.iter().map(|c| &c.text).collect::<Vec<_>>(),
+                "source": place(c.decl),
+                "because": c.because(),
+                "certainWrite": c.writes == Tri::Yes,
+            })
+        };
+        let imports = ir.unmodeled.iter().filter(|u| u.reason == NOT_LOADED);
+        let unread = |d: &usize| format!("{}: {}", place(*d), ir.rule_of(&ir.decls[*d]).text);
+        json!({
+            "version": 1,
+            "property": property,
+            "answer": self.answer().as_str(),
+            "candidates": self.candidates.iter().enumerate().map(row).collect::<Vec<_>>(),
+            "incomplete": self.incomplete,
+            "importsNotLoaded": imports.count(),
+            "notRead": self.unread.iter().map(unread).collect::<Vec<_>>(),
+            "rulesForOtherClasses": self.left_out,
+        })
+    }
+
+    fn role(&self, i: usize) -> &'static str {
+        let c = &self.candidates[i];
+        match c.applies {
+            Applies::Never => "cannot apply",
+            _ if c.undecided => "undecided",
+            _ if Some(i) == self.default_winner => "wins",
+            _ if self.default_winner.is_none_or(|w| i < w) => "wins when it applies",
+            _ => "overridden",
+        }
+    }
+}
+
+impl Candidate {
+    fn because(&self) -> String {
+        match (self.applies, self.loses_by) {
+            (Applies::Never, _) => self.never.to_string(),
+            _ if self.undecided => {
+                "it depends on layer order, on which `@scope` is nearer, or on a selector that is not modeled"
+                    .to_string()
+            }
+            (Applies::Sometimes, _) if self.doubt.is_some() => format!(
+                "browsers that do not know `{0}` drop the rule; if yours does, add --supports \"selector({0})\"",
+                self.doubt.as_deref().unwrap_or("")
+            ),
+            (_, Some(by)) => format!("ranks below the one above by {}", by.as_str()),
+            _ => String::new(),
         }
     }
 }

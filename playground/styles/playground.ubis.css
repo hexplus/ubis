@@ -1,0 +1,391 @@
+@tokens color {
+  --page: #eef1f5;
+  --surface: #ffffff;
+  --sunken: #f6f8fa;
+  --ink: #18202b;
+  --soft: #566173;
+  --line: #d3dae3;
+  --accent: #2457d6;
+  --on-accent: #ffffff;
+  --good: #11683a;
+  --good-surface: #dff3e6;
+  --maybe: #7a4a00;
+  --maybe-surface: #fcefd2;
+  --bad: #a32018;
+  --bad-surface: #fbe3e0;
+}
+@tokens {
+  --mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+  --radius: 6px;
+}
+
+@theme dark (prefers-color-scheme: dark) {
+  --page: #10151c;
+  --surface: #18202a;
+  --sunken: #131a23;
+  --ink: #e4e9f0;
+  --soft: #9ba8ba;
+  --line: #303b4a;
+  --accent: #8aaeff;
+  --on-accent: #0d1524;
+  --good: #83d9a5;
+  --good-surface: #17372a;
+  --maybe: #f0c370;
+  --maybe-surface: #3c2f14;
+  --bad: #ff9f96;
+  --bad-surface: #43211f;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 15px/1.5 system-ui, sans-serif;
+}
+p,
+ul,
+h1,
+h2 {
+  margin: 0;
+}
+code {
+  font-family: var(--mono);
+  font-size: 0.93em;
+  overflow-wrap: anywhere;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+summary {
+  cursor: pointer;
+}
+
+@recipe topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 16px;
+  border-block-end: 1px solid var(--line);
+  background: var(--surface);
+
+  @slot title {
+    margin-inline-end: auto;
+    font-size: 18px;
+  }
+  @slot what {
+    margin-inline-start: 8px;
+    color: var(--soft);
+    font-size: 15px;
+    font-weight: 400;
+  }
+}
+
+@recipe workspace {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 12px 16px;
+
+  @slot side {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-inline-size: 0;
+  }
+  @media (width < 900px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@recipe panel {
+  @axis room(grow);
+
+  min-inline-size: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+
+  @slot title {
+    margin-block-end: 8px;
+    color: var(--soft);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  @variant room(grow) {
+    flex: 1 0 auto;
+  }
+}
+
+@recipe editor {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--sunken);
+  font: 13px/20px var(--mono);
+
+  @slot lines {
+    flex: none;
+    /* As high as the text beside it, however many lines there are. */
+    contain: size;
+    inline-size: 48px;
+    padding: 8px 0;
+    overflow: hidden;
+    color: var(--soft);
+    text-align: end;
+    user-select: none;
+  }
+  @slot text {
+    flex: 1;
+    min-inline-size: 0;
+    block-size: 260px;
+    min-block-size: 100px;
+    padding: 8px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    resize: vertical;
+  }
+}
+
+@recipe line {
+  @axis severity(error, warning, info);
+
+  padding-inline: 8px;
+
+  @variant severity(error) {
+    background: var(--bad-surface);
+    color: var(--bad);
+  }
+  @variant severity(warning) {
+    background: var(--maybe-surface);
+    color: var(--maybe);
+  }
+  @variant severity(info) {
+    background: var(--line);
+  }
+}
+
+@recipe row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+@recipe states {
+  @compose row;
+
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+
+  @slot title {
+    float: inline-start;
+    margin-inline-end: 12px;
+    padding: 0;
+    color: var(--soft);
+  }
+}
+
+@recipe field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@recipe control {
+  @axis text(code);
+
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--sunken);
+  color: inherit;
+  font: inherit;
+
+  @variant text(code) {
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+}
+
+@recipe slider {
+  accent-color: var(--accent);
+}
+
+@recipe button {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@recipe link {
+  color: var(--accent);
+}
+
+@recipe place {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@recipe stage {
+  position: relative;
+  margin-block-end: 8px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #ffffff;
+
+  @slot page {
+    display: block;
+    block-size: 200px;
+    border: 0;
+    color-scheme: light;
+  }
+  @slot mark {
+    position: absolute;
+    outline: 2px solid #e0218a;
+    outline-offset: 2px;
+    pointer-events: none;
+  }
+}
+
+@recipe answer {
+  display: grid;
+  gap: 8px;
+  margin-block-start: 12px;
+
+  @slot headline {
+    font-size: 19px;
+    font-weight: 600;
+  }
+}
+
+@recipe list {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+@recipe candidate {
+  @axis outcome(wins, maybe, loses);
+
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+
+  @slot head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+  }
+  @slot declaration {
+    font-weight: 600;
+  }
+  @slot selector {
+    color: var(--soft);
+  }
+  @slot notes {
+    color: var(--soft);
+    font-size: 13px;
+  }
+  @variant outcome(wins) {
+    border-color: var(--good);
+  }
+  @variant outcome(maybe) {
+    border-color: var(--maybe);
+  }
+  @variant outcome(loses) {
+    @slot declaration {
+      color: var(--soft);
+      font-weight: 400;
+      text-decoration: line-through;
+    }
+  }
+}
+
+@recipe badge {
+  @axis outcome(wins, maybe, loses);
+
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: var(--line);
+  font-size: 13px;
+
+  @variant outcome(wins) {
+    background: var(--good-surface);
+    color: var(--good);
+    font-weight: 600;
+  }
+  @variant outcome(maybe) {
+    background: var(--maybe-surface);
+    color: var(--maybe);
+  }
+  @variant outcome(loses) {
+  }
+}
+
+@recipe finding {
+  @axis severity(error, warning, info);
+
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: var(--sunken);
+
+  @slot title {
+    font-weight: 600;
+  }
+  @slot note {
+    color: var(--soft);
+    font-size: 13px;
+  }
+  @variant severity(error) {
+    background: var(--bad-surface);
+  }
+  @variant severity(warning) {
+    background: var(--maybe-surface);
+  }
+  @variant severity(info) {
+  }
+}
+
+@recipe output {
+  max-block-size: 300px;
+  margin: 0;
+  overflow: auto;
+  font: 13px/20px var(--mono);
+}
+
+@recipe footer {
+  padding: 4px 16px 16px;
+  color: var(--soft);
+  font-size: 13px;
+}

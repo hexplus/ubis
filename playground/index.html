@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- Shared links carry code of strangers. Nothing in it may run or load anything. The preview inherits this. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Paste CSS and HTML, click an element, and see which declaration wins and why. Runs in your browser." />
+    <meta name="color-scheme" content="light dark" />
+    <title>Ubis playground: why does this style win?</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="generated/ubis.css" />
+    <script type="module" src="main.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <h1 class="topbar__title">Ubis <span class="topbar__what">Why does this style win?</span></h1>
+      <label class="field">Example <select id="example" class="control"></select></label>
+      <button id="share" class="button" type="button">Copy link</button>
+      <a class="link" href="https://github.com/hexplus/ubis">GitHub</a>
+    </header>
+
+    <main class="workspace">
+      <div class="workspace__side">
+        <section class="panel" aria-labelledby="styles-title">
+          <h2 id="styles-title" class="panel__title">CSS, or <a class="link" href="https://github.com/hexplus/ubis/blob/main/docs/language.md">Ubis recipes</a></h2>
+          <div class="editor">
+            <div id="styles-lines" class="editor__lines" aria-hidden="true"></div>
+            <textarea id="styles" class="editor__text" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" aria-labelledby="styles-title"></textarea>
+          </div>
+        </section>
+        <section class="panel" aria-labelledby="html-title">
+          <h2 id="html-title" class="panel__title">HTML</h2>
+          <div class="editor">
+            <div id="html-lines" class="editor__lines" aria-hidden="true"></div>
+            <textarea id="html" class="editor__text" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" aria-labelledby="html-title"></textarea>
+          </div>
+        </section>
+        <section class="panel" id="findings-panel" aria-labelledby="findings-title">
+          <h2 id="findings-title" class="panel__title">Findings</h2>
+          <ul id="findings" class="list"></ul>
+        </section>
+      </div>
+
+      <div class="workspace__side">
+        <section class="panel" aria-labelledby="preview-title">
+          <h2 id="preview-title" class="panel__title">Preview: click an element</h2>
+          <div id="stage" class="stage">
+            <iframe id="preview" class="stage__page" title="Preview" sandbox="allow-same-origin"></iframe>
+            <div id="mark" class="stage__mark" hidden></div>
+          </div>
+          <div class="row">
+            <label class="field">Width <input id="width" class="slider" type="range" min="200" max="1400" step="10" /></label>
+            <output id="width-value" for="width"></output>
+          </div>
+        </section>
+        <section class="panel grow" aria-labelledby="answer-title">
+          <h2 id="answer-title" class="panel__title">Which declaration wins?</h2>
+          <div class="row">
+            <label class="field">Element <input id="select" class="control code" spellcheck="false" autocapitalize="off" autocomplete="off" /></label>
+            <label class="field">Property <input id="property" class="control code" list="properties" spellcheck="false" autocapitalize="off" autocomplete="off" /></label>
+            <datalist id="properties"></datalist>
+          </div>
+          <fieldset class="row states">
+            <legend class="states__title">The element is</legend>
+            <label class="field"><input type="checkbox" value="hover" /> hovered</label>
+            <label class="field"><input type="checkbox" value="focus" /> focused with the keyboard</label>
+            <label class="field"><input type="checkbox" value="active" /> pressed</label>
+          </fieldset>
+          <div id="answer" class="answer" aria-live="polite"><p>Loading Ubis…</p></div>
+        </section>
+        <details class="panel" id="output-panel">
+          <summary class="panel__title">CSS that the browser gets</summary>
+          <pre id="output" class="output" tabindex="0"></pre>
+        </details>
+      </div>
+    </main>
+    <footer class="footer">Everything runs in your browser: what you type is not sent anywhere. A copied link contains your code.</footer>
+  </body>
+</html>

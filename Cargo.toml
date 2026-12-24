@@ -23,3 +23,12 @@ clap = { version = "4", features = ["derive"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+
+# For the browser: every visitor downloads it.
+[profile.playground]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

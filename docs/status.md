@@ -17,6 +17,7 @@
 | Rewrites OPT001 to OPT003 with verification | Yes |
 | Vite plugin: hot updates, overlay, build errors, `vite build --watch` | Yes; not published |
 | Language server, `ubis lsp`, and a VS Code extension | Yes; not published. See [editors](editors.md) |
+| [Playground](https://hexplus.github.io/ubis/) in the browser | Yes, in the three browsers. One stylesheet and one page; no `prune`, `split` or imports |
 | npm packages with prebuilt programs | The packing works; not published. See [releasing](releasing.md) |
 
 ## Framework support
@@ -39,6 +40,8 @@ servers without the Vite plugin, and server rendering in frameworks other than N
 [ci.yml](../.github/workflows/ci.yml) runs on pushes to `main`, on pull requests and by hand:
 formatting, lints and a check with Rust 1.88 first, then every test on Linux (Node 22), macOS and
 Windows (Node 26). The VS Code extension is tested on Linux only.
+
+[pages.yml](../.github/workflows/pages.yml) publishes the playground when CI has passed on `main`.
 
 [release.yml](../.github/workflows/release.yml) **has never run**; what was tried by hand is in
 [releasing](releasing.md).

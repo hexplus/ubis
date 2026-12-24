@@ -403,6 +403,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ubis-playground"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "ubis-analysis",
+ "ubis-compiler",
+ "ubis-syntax",
+]
+
+[[package]]
 name = "ubis-project"
 version = "0.1.0"
 dependencies = [

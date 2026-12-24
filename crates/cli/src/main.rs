@@ -8,13 +8,12 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use ubis_analysis::explain::{
-    Answer, Applies, Element, Explanation, explain, explain_in, is_state, queried_styles,
+    Answer, Element, Explanation, explain, explain_in, is_state, queried_styles,
 };
 use ubis_analysis::imports::link;
-use ubis_analysis::ir::{Ir, NOT_LOADED, build_for, build_linked};
+use ubis_analysis::ir::{Ir, build_for, build_linked};
 use ubis_analysis::page::Page;
 use ubis_analysis::{Diagnostic, Severity, Source, check};
-use ubis_cascade::Tri;
 use ubis_cascade::selector::{AttrOp, Simple};
 use ubis_compiler::{Artifacts, Compilation, MARKUP, Pruned, compile, relative};
 use ubis_optimizer::optimize;
@@ -853,60 +852,13 @@ fn print_explanation(
     whole: bool,
     place: impl Fn(usize) -> String,
 ) {
-    let mut rows = Vec::new();
-    for (i, c) in e.candidates.iter().enumerate() {
-        let d = &ir.decls[c.decl];
-        let r = ir.rule_of(d);
-        let role = match c.applies {
-            Applies::Never => "cannot apply",
-            _ if c.undecided => "undecided",
-            _ if Some(i) == e.default_winner => "wins",
-            _ if e.default_winner.is_none_or(|w| i < w) => "wins when it applies",
-            _ => "overridden",
-        };
-        let because = match (c.applies, c.loses_by) {
-            (Applies::Never, _) => c.never.to_string(),
-            _ if c.undecided => {
-                "it depends on layer order, on which `@scope` is nearer, or on a selector that is not modeled"
-                    .to_string()
-            }
-            (Applies::Sometimes, _) if c.doubt.is_some() => format!(
-                "browsers that do not know `{0}` drop the rule; if yours does, add --supports \"selector({0})\"",
-                c.doubt.as_deref().unwrap_or("")
-            ),
-            (_, Some(by)) => format!("ranks below the one above by {}", by.as_str()),
-            _ => String::new(),
-        };
-        rows.push(json!({
-            "role": role,
-            "property": d.name,
-            "value": d.value,
-            "important": d.important,
-            "selector": r.text,
-            "specificity": c.precedence.specificity.map(|s| s.to_string()),
-            "conditions": r.conditions.iter().map(|c| &c.text).collect::<Vec<_>>(),
-            "source": place(c.decl),
-            "because": because,
-            "certainWrite": c.writes == Tri::Yes,
-        }));
-    }
-    let imports = ir
-        .unmodeled
-        .iter()
-        .filter(|u| u.reason == NOT_LOADED)
-        .count();
-    let unread = |d: usize| format!("{}: {}", place(d), ir.rule_of(&ir.decls[d]).text);
+    let v = e.to_json(ir, property, &place);
     if format == Format::Json {
-        let v = json!({
-            "version": 1, "property": property, "answer": e.answer().as_str(), "candidates": rows,
-            "incomplete": e.incomplete, "importsNotLoaded": imports, "notRead": e.unread.iter().map(|d| unread(*d)).collect::<Vec<_>>(),
-            "rulesForOtherClasses": e.left_out,
-        });
         println!("{v:#}");
         return;
     }
     let text = |v: &Value| v.as_str().unwrap_or("?").to_string();
-    for r in &rows {
+    for r in v["candidates"].as_array().into_iter().flatten() {
         println!(
             "{:<21} {}: {}{}",
             text(&r["role"]),
@@ -930,8 +882,8 @@ fn print_explanation(
             println!("    may not touch `{property}`, depending on writing mode and direction");
         }
     }
-    for d in &e.unread {
-        println!("selector not understood, may matter: {}", unread(*d));
+    for rule in v["notRead"].as_array().into_iter().flatten() {
+        println!("selector not understood, may matter: {}", text(rule));
     }
     let otherwise = "it is inherited, or the browser's default";
     match e.answer() {
@@ -952,9 +904,10 @@ fn print_explanation(
             e.left_out
         );
     }
-    if imports > 0 {
+    if v["importsNotLoaded"] != 0 {
         println!(
-            "{imports} @import(s) not loaded: a web address, or no such file. Pass a copy with --css, before this one"
+            "{} @import(s) not loaded: a web address, or no such file. Pass a copy with --css, before this one",
+            v["importsNotLoaded"]
         );
     }
     if matches!(e.answer(), Answer::Depends | Answer::Undecided) {
