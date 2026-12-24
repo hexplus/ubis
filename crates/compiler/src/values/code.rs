@@ -236,18 +236,15 @@ impl File {
                 };
                 let depth = self.around[a];
                 let mut part = a;
-                let mut place = 0;
-                for i in a..=z {
-                    if i == z || (text(i) == "," && self.around[i] == depth) {
-                        let root = if place == 0 {
-                            Root::Each(at)
-                        } else {
-                            Root::Index(at)
-                        };
-                        roots.push((part, root));
-                        part = i + 1;
-                        place += 1;
-                    }
+                let commas = (a..z).filter(|i| text(*i) == "," && self.around[*i] == depth);
+                for (place, end) in commas.chain([z]).enumerate() {
+                    let root = if place == 0 {
+                        Root::Each(at)
+                    } else {
+                        Root::Index(at)
+                    };
+                    roots.push((part, root));
+                    part = end + 1;
                 }
             }
             Head::Constant => {
