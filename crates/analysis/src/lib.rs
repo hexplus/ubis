@@ -13,6 +13,7 @@ mod inherit_data;
 pub mod ir;
 mod matching;
 pub mod page;
+pub mod source_map;
 mod states;
 pub mod suppress;
 pub mod validity;

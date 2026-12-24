@@ -51,6 +51,22 @@ Ubis does not read Sass or Less, and does not know what Tailwind makes of a clas
 ubis check . dist/app.css
 ```
 
+If that CSS has a [source map](https://tc39.es/ecma426/), findings also name the place in the file that you wrote. Here,
+from `sass src/app.scss dist/app.css`:
+
+```text
+$ ubis check . dist/app.css
+warning[UB0004] (possible): no tested browser knows the property `backgroud`
+  --> dist/app.css:2:3  backgroud: red;
+      from src/app.scss:3:15  @mixin card { backgroud: $brand; }
+  help: did you mean `background`?
+```
+
+The map can be in the CSS or in a file next to it; maps on other servers are not fetched. Some compilers only record where
+a rule begins. Then it says, for example, `from src/app.scss:3, or below`. In JSON, a location has an `origin`. In SARIF,
+the source is the main location, because services show findings only in files of the repository. `explain` and `fix` name
+the source too, but `fix` does not change it.
+
 At-rules and names that only another tool understands, such as `@apply`, `:global()` or `v-bind()`, are not findings.
 
 ## What is found

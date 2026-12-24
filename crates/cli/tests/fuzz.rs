@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use ubis_analysis::explain::{Element, explain, explain_in, queried_styles};
 use ubis_analysis::imports::link;
 use ubis_analysis::page::Page;
+use ubis_analysis::source_map::Map;
 use ubis_analysis::{check, ir};
 use ubis_compiler::{Options, Prune, Source, Stylesheets, check_markup, check_split, compile};
 use ubis_optimizer::{optimize, validate};
@@ -19,7 +20,7 @@ use ubis_project::{
     fix::{Choice, plan},
     site,
 };
-use ubis_syntax::{Environment, Item, Kind, Token, lex, parse};
+use ubis_syntax::{Environment, Item, Kind, LineIndex, Token, lex, parse};
 
 struct Random(u64);
 impl Random {
@@ -381,6 +382,54 @@ fn broken_input_keeps_every_promise() {
             "seed {seed}, run {run}, slow: {slow}\n{src:?}\n{src}"
         );
     }
+}
+
+#[test]
+fn broken_source_maps_are_survived() {
+    let mut r = Random(7);
+    let pieces = [
+        "A", "C", "D", "g", "gB", "AAAA", "AACA", "IAEE", "//////D", "+", ",", ";", ";;", "é", "=",
+    ];
+    let css = ".a{colr:red;é:1}\n.b{\n top:0}\n";
+    let texts = [".a {\n colr: red }", "", "é\r\n\r\n.b{"];
+    let mut read = 0;
+    for _ in 0..20_000 {
+        let mappings: String = (0..r.below(12)).map(|_| r.pick(&pieces)).collect();
+        let one = format!(
+            r#"{{"version":3,"sourceRoot":{},"sources":["a","b"],"mappings":"{mappings}"}}"#,
+            r.pick(&["null", "3", "\"/x\""])
+        );
+        let n = r.pick(&["0", "1", "18446744073709551615", "-1"]);
+        let many = format!(
+            r#"{{"version":3,"sections":[{{"offset":{{"line":{n},"column":{n}}},"map":{one}}}]}}"#
+        );
+        for text in [&one, &many] {
+            let Some(mut map) = Map::parse(text) else {
+                continue;
+            };
+            read += 1;
+            if r.below(2) == 0 {
+                map.after_mark();
+            }
+            let lines = LineIndex::new(css);
+            for (at, _) in css.char_indices() {
+                let (line, column) = lines.locate(css, at);
+                map.source(line, column);
+                map.origin(css, &lines, at, None);
+                map.origin(css, &lines, at, Some(r.pick(&texts)));
+            }
+        }
+    }
+    assert!(read > 1000, "{read}");
+    // Nothing on a very long way back.
+    let empty = format!(
+        r#"{{"version":3,"sources":[],"mappings":"{}"}}"#,
+        ",;".repeat(1_000_000)
+    );
+    let end = "\n".repeat(1_000_000);
+    let lines = LineIndex::new(&end);
+    let map = Map::parse(&empty).unwrap();
+    assert!(map.origin(&end, &lines, end.len(), None).is_none());
 }
 
 #[test]

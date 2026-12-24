@@ -133,8 +133,21 @@ fn sarif(d: &[Diagnostic], sources: &[Source]) -> Value {
             if let Some(i) = CODES.iter().position(|c| c.id == d.code) {
                 v["ruleIndex"] = json!(i);
             }
-            if d.labels.len() > 1 {
-                let related: Vec<_> = d.labels[1..].iter().map(&mut place).collect();
+            let mut related: Vec<_> = d.labels[1..].iter().map(&mut place).collect();
+            // Services show a finding in the files of the repository, where
+            // generated ones are not.
+            if let Some(o) = &d.labels[0].origin {
+                let made = v["locations"][0].take();
+                let mut region = json!({ "startLine": o.line });
+                if let Some(c) = o.column {
+                    region["startColumn"] = json!(c);
+                }
+                v["locations"][0] = json!({ "physicalLocation": {
+                    "artifactLocation": { "uri": address(&o.file) }, "region": region,
+                }});
+                related.insert(0, made);
+            }
+            if !related.is_empty() {
                 v["relatedLocations"] = json!(related);
             }
             v

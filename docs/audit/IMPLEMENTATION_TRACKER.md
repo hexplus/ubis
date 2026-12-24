@@ -23,7 +23,7 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 | [X1](#x1-corrections) | P0 | `ubis fix` | U1 | VERIFIED |
 | [P1](#p1-explain-any-page) | P1 | `explain` for any page | | VERIFIED |
 | [I1](#i1-only-new-findings) | P1 | Only new findings fail in CI | U1 | VERIFIED |
-| [T1](#t1-source-maps) | P1 | Source maps as input | U1 | NOT_STARTED |
+| [T1](#t1-source-maps) | P1 | Source maps as input | U1 | VERIFIED |
 | [T2](#t2-tailwind-and-bootstrap) | P1 | Tailwind and Bootstrap | U2 | IN_PROGRESS |
 | [T3](#t3-css-modules) | P1 | CSS Modules | U1 | NOT_STARTED |
 | [D1](#d1-editors) | P1 | Editors: ordinary CSS, references, renaming | U1, X1 | NOT_STARTED |
@@ -120,9 +120,15 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 
 - **Description:** Findings in generated CSS name the place in Sass, Less or other source.
 - **Accepted when:** places are right for the output of the real compilers.
-- **Source:** none yet.
-- **Tests, evidence:** none yet.
-- **Remaining:** everything.
+- **Source:** `crates/analysis/src/source_map.rs`, `crates/project/src/origins.rs`
+- **Tests:** `tests/browser/maps.test.mjs`; `findings_in_generated_css_name_the_source` in `crates/cli/tests/cli.rs`;
+  `broken_source_maps_are_survived` in `crates/cli/tests/fuzz.rs`; the tests in `source_map.rs`
+- **Evidence:** 40 random files for each of Sass, Sass compressed, Less, PostCSS, Lightning CSS and Tailwind 4, with six
+  seeds: about 4,700 places in each run, and none was wrong. All were exact for Sass, Less, PostCSS and Tailwind; about
+  four in five for compressed Sass, and half for Lightning CSS, which records only rules. The comparison found three
+  mistakes on the way: Sass counts the byte order mark, Lightning CSS seems to count columns in bytes, and Tailwind gives
+  several places for one.
+- **Remaining:** A source that was itself generated is not followed further. Maps by webpack keep their own addresses.
 
 ## T2: Tailwind and Bootstrap
 

@@ -1,3 +1,4 @@
+use crate::source_map::Origin;
 use serde_json::{Value, json};
 use ubis_syntax::{Span, locate};
 
@@ -39,6 +40,8 @@ pub struct Label {
     pub source: usize,
     pub span: Span,
     pub text: String,
+    /// Where a compiler took it from, if a source map says so.
+    pub origin: Option<Origin>,
 }
 
 /// Text to put in the place of other text.
@@ -97,6 +100,7 @@ impl Diagnostic {
                 source,
                 span,
                 text: String::new(),
+                origin: None,
             }],
             more: Vec::new(),
             grouped: false,
@@ -117,6 +121,7 @@ impl Diagnostic {
             source,
             span,
             text: text.into(),
+            origin: None,
         });
         self
     }
@@ -133,6 +138,7 @@ impl Diagnostic {
             source,
             span,
             text: text.into(),
+            origin: None,
         });
     }
 
@@ -241,7 +247,11 @@ impl Diagnostic {
             let s = &sources[l.source];
             let at = l.span.start;
             let (line, col) = locate(&s.text, at);
-            let start = s.text[..at].rfind('\n').map_or(0, |p| p + 1);
+            // In a long line, such as a minified file, from the place itself.
+            let start = match s.text[..at].rfind('\n').map_or(0, |p| p + 1) {
+                line if at - line > 200 => at,
+                line => line,
+            };
             let text = s.text[start..].lines().next().unwrap_or("").trim();
             let short: String = text.chars().take(90).collect();
             out += &format!("  --> {}:{line}:{col}  {short}", s.path);
@@ -249,6 +259,11 @@ impl Diagnostic {
                 out += &format!("  ({})", l.text);
             }
             out.push('\n');
+            if let Some(o) = &l.origin {
+                let text = o.text.as_deref().unwrap_or("");
+                out += format!("      from {o}  {text}").trim_end();
+                out.push('\n');
+            }
         }
         for n in self.said() {
             out += &format!("  note: {n}\n");
@@ -274,6 +289,7 @@ impl Diagnostic {
                 json!({
                     "file": s.path, "line": line, "column": column,
                     "start": l.span.start, "end": l.span.end, "label": l.text,
+                    "origin": l.origin.as_ref().map(Origin::to_json),
                 })
             }).collect::<Vec<_>>(),
             "notes": self.said(),

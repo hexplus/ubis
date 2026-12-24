@@ -1375,3 +1375,68 @@ fn a_change_in_one_file_is_a_finding_in_another() {
     let (found, _) = codes(&d, "check --since HEAD");
     assert_eq!(found, ["UB5001 p.html"]);
 }
+
+#[test]
+fn findings_in_generated_css_name_the_source() {
+    let d = Dir::new("source-maps");
+    let scss = "$c: red;\n@mixin m { colr: $c; }\n.a {\n  .b & { widht: 1px; @include m; }\n}\n";
+    d.write("src/a.scss", scss);
+    let css = ".b .a {\n  widht: 1px;\n  colr: red;\n}\n/*# sourceMappingURL=a.css.map */\n";
+    d.write("dist/a.css", css);
+    // As Sass 2.3 writes it, with paths from the map.
+    let map = r#"{"version":3,"sourceRoot":"","sources":["../src/a.scss"],"names":[],
+        "mappings":"AAGE;EAAO;EAFE,MADP"}"#;
+    d.write("dist/a.css.map", map);
+    let text = d.ok("check dist/a.css");
+    let from =
+        "--> dist/a.css:3:3  colr: red;\n      from src/a.scss:2:12  @mixin m { colr: $c; }\n";
+    assert!(text.contains(from), "{text}");
+    let v: serde_json::Value =
+        serde_json::from_str(&d.ok("analyze dist/a.css --format json")).unwrap();
+    let at = &v["diagnostics"][0]["locations"][0];
+    assert_eq!(at["file"], "dist/a.css");
+    assert_eq!(at["origin"]["file"], "src/a.scss");
+    assert_eq!(at["origin"]["line"], 4);
+
+    // Services show what is in the repository.
+    let v: serde_json::Value =
+        serde_json::from_str(&d.ok("check dist/a.css --format sarif")).unwrap();
+    let r = &v["runs"][0]["results"][0];
+    let place = |v: &serde_json::Value| v["physicalLocation"].clone();
+    let first = place(&r["locations"][0]);
+    assert_eq!(first["artifactLocation"]["uri"], "src/a.scss");
+    assert_eq!(first["region"]["startLine"], 4);
+    let second = place(&r["relatedLocations"][0]);
+    assert_eq!(second["artifactLocation"]["uri"], "dist/a.css");
+
+    let text = d.ok("explain --css dist/a.css --class a --property widht");
+    assert!(
+        text.contains("dist/a.css:2, from src/a.scss:4:10"),
+        "{text}"
+    );
+    let text = d.ok("fix --suggested --dry-run --allow-dirty dist");
+    assert!(text.contains("correct src/a.scss:4:10 instead"), "{text}");
+
+    // In a minified file, what is shown is the place and not the line.
+    d.write(
+        "dist/min.css",
+        &format!("{}.z{{widht:2px}}", ".y{top:0}".repeat(50)),
+    );
+    let text = d.ok("check dist/min.css");
+    assert!(text.contains("min.css:1:454  widht:2px}"), "{text}");
+
+    // Lines of other files are not shown, and maps are not fetched.
+    d.write("secret.txt", "first\nsecond");
+    d.write("dist/a.css.map", &map.replace("src/a.scss", "secret.txt"));
+    let text = d.ok("check dist/a.css");
+    assert!(text.contains("from secret.txt:2") && !text.contains("second"));
+    for broken in ["{", "{}", "[1]"] {
+        d.write("dist/a.css.map", broken);
+        assert!(!d.ok("check dist/a.css").contains("from"));
+    }
+    d.write(
+        "dist/a.css",
+        &css.replace("a.css.map", "https://a.example/m"),
+    );
+    assert!(!d.ok("check dist/a.css").contains("from"));
+}

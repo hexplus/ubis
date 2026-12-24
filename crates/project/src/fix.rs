@@ -2,6 +2,7 @@
 //! `docs/corrections.md` says what is promised.
 
 use crate::discover::Found;
+use crate::origins::Origins;
 use crate::site::{Site, check, check_with};
 use crate::{Config, files};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -75,6 +76,7 @@ pub fn plan(
         .map(|p| files::display(&ubis_compiler::clean(p)))
         .collect();
 
+    let mut origins = Origins::new(&before.sources);
     let mut left = Vec::new();
     let mut wanted: [Vec<Candidate>; 2] = [Vec::new(), Vec::new()];
     let mut taken: BTreeMap<(String, usize), (usize, String)> = BTreeMap::new();
@@ -87,8 +89,14 @@ pub fn plan(
             let Some(text) = texts.get(path) else {
                 return Some(format!("{path} is not part of what is checked"));
             };
-            (!named.contains(path) && generated(path, text))
-                .then(|| format!("{path} was made by a tool: correct what it is made from"))
+            if named.contains(path) || !generated(path, text) {
+                return None;
+            }
+            let place = match origins.of(e.source, e.span.start) {
+                Some(o) => format!("{o} instead"),
+                None => "what it is made from".into(),
+            };
+            Some(format!("{path} was made by a tool: correct {place}"))
         });
         match choose(d, &fix, &before) {
             Choice::Omit => continue,

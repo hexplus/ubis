@@ -8,6 +8,7 @@ mod report;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use report::{Format, report};
 use serde_json::{Value, json};
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -23,6 +24,7 @@ use ubis_cascade::selector::{AttrOp, Simple};
 use ubis_compiler::{Artifacts, Compilation, MARKUP, Pruned, compile, relative};
 use ubis_optimizer::optimize;
 use ubis_project::known::Known;
+use ubis_project::origins::Origins;
 use ubis_project::{Config, Settings, discover, files, page, site};
 use ubis_syntax::{Environment, LineIndex, Span, parse, selector::parse_list};
 
@@ -289,6 +291,7 @@ fn check_site(a: &CheckArgs, config: Config) -> Result<bool> {
     let Some(known) = compared(a, &config, &mut site.diagnostics, &site.sources)? else {
         return Ok(true);
     };
+    Origins::new(&site.sources).add(&mut site.diagnostics);
     let format = a.compile.format;
     if format == Format::Human {
         report::site(&site, a.notes);
@@ -400,6 +403,7 @@ fn check_command(a: &CheckArgs) -> Result<bool> {
     let Some(known) = compared(a, &config, &mut diagnostics, &sources)? else {
         return Ok(true);
     };
+    Origins::new(&sources).add(&mut diagnostics);
     let format = a.compile.format;
     let extra = json!({ "known": known });
     report(&diagnostics, ignored, &sources, format, extra);
@@ -628,7 +632,8 @@ fn analyze(paths: &[PathBuf], format: Format, strict: bool) -> Result<bool> {
         return Err("no .css files found".into());
     }
     let levels = Config::load(Path::new(CONFIG))?.severity;
-    let r = check::analyze_linked(&linked, &levels);
+    let mut r = check::analyze_linked(&linked, &levels);
+    Origins::new(sources).add(&mut r.diagnostics);
     let order = check::order_dependence(&r.ir);
     let place = |source: usize, span: Span| {
         let s = &sources[source];
@@ -925,6 +930,7 @@ fn explain_command(a: &ExplainArgs) -> Result<bool> {
         .iter()
         .map(|s| LineIndex::new(&s.text))
         .collect();
+    let origins = RefCell::new(Origins::new(&linked.sources));
     let place = |d: usize| {
         let d = &ir.decls[d];
         let rule = ir.rule_of(d);
@@ -936,7 +942,11 @@ fn explain_command(a: &ExplainArgs) -> Result<bool> {
         }
         let s = &linked.sources[rule.source];
         let line = lines[rule.source].locate(&s.text, d.span.start).0;
-        format!("{}:{line}", page::file(&s.path))
+        let place = format!("{}:{line}", page::file(&s.path));
+        match origins.borrow_mut().of(rule.source, d.span.start) {
+            Some(o) => format!("{place}, from {o}"),
+            None => place,
+        }
     };
     let value = traced.to_json(&ir, &page, &place);
     print_explanation(&e, &ir, &property, a.format, Some(value), place);

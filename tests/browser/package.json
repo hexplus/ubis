@@ -7,8 +7,17 @@
   },
   "devDependencies": {
     "@jridgewell/trace-mapping": "^0.3.31",
+    "@tailwindcss/node": "^4.3.5",
+    "@tailwindcss/oxide": "^4.3.5",
     "@webref/css": "^8.8.4",
+    "bootstrap": "^5.3.9",
     "css-tree": "^3.2.1",
-    "playwright": "^1.66.1"
+    "less": "^4.9.1",
+    "lightningcss": "^1.33.0",
+    "playwright": "^1.66.1",
+    "postcss": "^8.5.35",
+    "postcss-modules": "^9.1.4",
+    "sass": "^2.3.0",
+    "tailwindcss": "^4.3.5"
   }
 }
