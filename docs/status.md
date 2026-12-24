@@ -50,6 +50,7 @@ Windows (Node 26). The VS Code extension is tested on Linux only.
 - `analyze` does not follow `@import`; `explain` follows it to local files.
 - `explain` cannot always name a winner, and then says what is open; see its [limits](explain.md#limits).
   `--html` needs HTML with nothing for a browser to repair.
+- Misspelled properties, invalid values and unknown pseudo-classes, such as `colr: red`, are not reported.
 - The markup checker does not evaluate expressions; see [diagnostics](diagnostics.md).
 - Global CSS from elsewhere that targets a modifier's name, such as `.danger`, still applies.
 - Leaving out variants does little for applications whose variants arrive as data; see

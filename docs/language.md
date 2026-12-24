@@ -32,7 +32,8 @@ css       = declaration | nested rule | @media | @supports | @container | @start
 ```
 
 The only directive that nests is a slot inside a variant. Syntax that browsers would
-silently discard is an error in these files.
+silently discard is an error in these files. Names of properties and their values are not checked, except for
+[tokens with a type](#token-types).
 
 ## Token types
 

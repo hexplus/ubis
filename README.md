@@ -109,6 +109,36 @@ ubis explain --css app.css --html page.html --select "#save" --state hover --med
 If the answer depends on something Ubis was not told, it says on what.
 [docs/explain.md](docs/explain.md) has all options, and what the answers mean.
 
+## Does it make CSS safer to write?
+
+Yes, against certain mistakes. Components written as recipes become safer to change, because these show up when you
+build:
+
+| Mistake | Reported as |
+| --- | --- |
+| Two variants that exclude each other, `button primary danger` | Error |
+| Broken syntax that browsers would silently skip, such as `color red;`, in a `.ubis.css` file | Error |
+| A token whose value is not of its declared type | Error |
+| Combined components that set the same property, and nobody decided which wins | Warning |
+| A token that does not exist, or a color where a length belongs | Warning |
+| A class that looks like a misspelled variant, `dnager` | Note; a warning once `externalCss` lists your other stylesheets |
+
+Warnings fail a build only with `--strict`. Two problems do not arise in the first place: all variants of a recipe
+have the same specificity, so they do not outrank each other, and `danger` does nothing in the CSS of Ubis without
+its component.
+
+It does not protect you from
+
+- **global names**: a `.danger` rule in another stylesheet still applies to your button. Writing `tone:danger`
+  avoids that;
+- **what it cannot see**: class names put together at runtime, inline styles, scripts, and stylesheets it was not
+  given;
+- **misspelled properties and invalid values**: `colr: red` and `color: 12px` are not reported. A linter
+  for ordinary CSS, such as Stylelint, can check the output for those;
+- **design mistakes**: it does not notice that text overflows or has too little contrast.
+
+For CSS without recipes, `explain` and `analyze` help you understand what happens, but prevent little.
+
 ## Get started
 
 You need Rust 1.88 or later. In a copy of this repository:
