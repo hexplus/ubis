@@ -7,7 +7,6 @@
 //! two files, which [`check`] reports. Tokens and plain CSS are not affected,
 //! because recipes are then in a layer of their own.
 
-use crate::markup::{Element, scan, script};
 use crate::model::*;
 use crate::{Compilation, Origin, Pruned};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -17,6 +16,7 @@ use ubis_cascade::Tri;
 use ubis_cascade::precedence::Criterion;
 use ubis_cascade::property::overlap;
 use ubis_cascade::selector::{Complex, Simple};
+use ubis_markup::{Element, scan, script};
 use ubis_syntax::{Item, normalize, parse};
 
 /// For each recipe the first member of its group, by name; `None` if it was

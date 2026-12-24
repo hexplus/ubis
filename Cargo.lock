@@ -380,6 +380,7 @@ dependencies = [
  "serde_json",
  "ubis-analysis",
  "ubis-cascade",
+ "ubis-markup",
  "ubis-syntax",
 ]
 
@@ -391,6 +392,14 @@ dependencies = [
  "ubis-analysis",
  "ubis-compiler",
  "ubis-project",
+ "ubis-syntax",
+]
+
+[[package]]
+name = "ubis-markup"
+version = "0.1.0"
+dependencies = [
+ "ubis-analysis",
  "ubis-syntax",
 ]
 

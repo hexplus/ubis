@@ -11,16 +11,15 @@
 //! anybody can change an object. `calls` finds everyone who calls a function.
 
 mod calls;
+pub mod classes;
 mod code;
 mod flow;
 mod lexer;
 mod links;
 mod roles;
-#[cfg(test)]
-mod tests;
 
-use crate::markup::{Given, attributes};
-use crate::prune::words;
+use crate::names::words;
+use crate::scan::{Given, attributes};
 use calls::*;
 use code::*;
 use flow::{Changes, Found, Node, name_key, under};

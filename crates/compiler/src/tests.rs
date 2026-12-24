@@ -868,3 +868,45 @@ fn pruned_variants_leave_no_rules() {
     );
     assert!(c.css.contains(".gone"), "the analysis covers all of it");
 }
+
+#[test]
+fn classes_that_depend_on_conditions() {
+    let c = run(
+        "@recipe btn { @axis tone(plain, danger, quiet) default(plain); \
+         @variant tone(danger) { top: 0 } @variant tone(quiet) { top: 1px } } @recipe card {}",
+    );
+    let found = |class: &str| -> Vec<_> {
+        let file = [Source {
+            path: "x.tsx".into(),
+            text: format!("<b className={{{class}}} />"),
+        }];
+        let found = check(&c, &[], true, &file);
+        found.iter().map(|d| (d.code, d.severity)).collect()
+    };
+    for fine in [
+        "`btn ${on ? 'danger' : 'quiet'}`",
+        "clsx('btn', on && 'danger', !on && 'quiet')",
+        "clsx('btn', { danger: t === 'a', quiet: t === 'b' })",
+        "on ? 'btn' : 'card'",
+        "`btn ${tone}`",
+        "f('btn danger quiet')",
+    ] {
+        assert!(found(fine).is_empty(), "{fine} {:?}", found(fine));
+    }
+    // Certain as soon as the condition holds, and only possible with two.
+    let (error, info) = (("UB4001", Severity::Error), ("UB4001", Severity::Info));
+    assert_eq!(found("clsx('btn danger', on && 'quiet')"), [error]);
+    assert_eq!(
+        found("clsx('btn', on && 'danger', on && x && 'quiet')"),
+        [error]
+    );
+    assert_eq!(found("clsx('btn', { danger: a, quiet: b })"), [info]);
+    assert_eq!(
+        found("clsx('btn', on && 'dangre')"),
+        [("UB4002", Severity::Warning)]
+    );
+    assert_eq!(
+        found("clsx('btn', 'card')"),
+        [("UB4004", Severity::Warning)]
+    );
+}

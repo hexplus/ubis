@@ -7,15 +7,18 @@
 //! modifiers in a way that cannot be read, because names can also arrive as
 //! data. What cannot be read is kept.
 
-use crate::markup::{Element, attributes, literal, scan, script, skip_space, tag};
 use crate::model::*;
 use crate::names::Names;
-use crate::values::{Read, Values};
 use std::cell::Cell;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 use ubis_analysis::Source;
+use ubis_markup::values::{Read, Values};
+use ubis_markup::{
+    Element, SUFFIXES, attributes, literal, name_char, origins, scan, script, skip_space, tag,
+    words,
+};
 use ubis_syntax::{Span, locate};
 
 /// The scanned files, and what to keep in any case.
@@ -246,7 +249,7 @@ impl Findings {
                 let tag = src[i..].split('>').next().unwrap_or("");
                 tag.contains("lang=") && !tag.contains("html")
             });
-        let markup = !pug && crate::markup::SUFFIXES.iter().any(|e| f.path.ends_with(e));
+        let markup = !pug && SUFFIXES.iter().any(|e| f.path.ends_with(e));
         let html = [".html", ".htm"].iter().any(|e| f.path.ends_with(e));
         // Start of names that are understood where they stand.
         let mut clear: HashSet<usize> = HashSet::new();
@@ -516,17 +519,6 @@ fn reads_tags(src: &str) -> bool {
     })
 }
 
-fn name_char(c: char) -> bool {
-    c.is_alphanumeric() || c == '_' || c == '$'
-}
-
-/// Places where `name` stands as a whole word.
-pub fn words<'a>(src: &'a str, name: &'a str) -> impl Iterator<Item = usize> + 'a {
-    src.match_indices(name).map(|m| m.0).filter(move |i| {
-        !src[..*i].ends_with(name_char) && !src[i + name.len()..].starts_with(name_char)
-    })
-}
-
 /// Functions such as `el("button", …)` that only make an element of their first
 /// argument, by the file they can be called in.
 ///
@@ -657,53 +649,6 @@ fn imports(src: &str) -> Vec<(Vec<&str>, Range<usize>, &str)> {
         }
     }
     out
-}
-
-/// The files that `import … from "./b"` can mean.
-pub fn origins(file: &str, from: &str) -> Vec<String> {
-    let origin = resolve(file, from);
-    let ends = [
-        "",
-        ".js",
-        ".ts",
-        ".mjs",
-        ".jsx",
-        ".tsx",
-        ".vue",
-        ".svelte",
-        ".astro",
-        "/index.js",
-        "/index.ts",
-        "/index.mjs",
-        "/index.jsx",
-        "/index.tsx",
-    ];
-    let mut out: Vec<String> = ends.iter().map(|e| format!("{origin}{e}")).collect();
-    // TypeScript is imported by the name of what it will be.
-    for (js, ts) in [(".js", ".ts"), (".js", ".tsx"), (".jsx", ".tsx")] {
-        out.extend(origin.strip_suffix(js).map(|o| format!("{o}{ts}")));
-    }
-    out
-}
-
-/// `./b` seen from `src/a.js` is `src/b`.
-fn resolve(file: &str, from: &str) -> String {
-    let file = file.replace('\\', "/");
-    let mut parts: Vec<&str> = file.split('/').collect();
-    parts.pop();
-    if !from.starts_with('.') {
-        return String::new(); // a package
-    }
-    for p in from.split('/') {
-        match p {
-            "." | "" => {}
-            ".." => {
-                parts.pop();
-            }
-            p => parts.push(p),
-        }
-    }
-    parts.join("/")
 }
 
 /// The tags and scripts of an HTML file. Text on the page is not a class.

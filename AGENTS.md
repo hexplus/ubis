@@ -13,7 +13,8 @@ what it does, and [docs/status.md](docs/status.md) what is tested and what is mi
 | `crates/cascade` | The kernel: selectors, precedence, conditions, property overlap, the verifier. Standard library only |
 | `crates/syntax` | Tokens, the tree of a stylesheet, selector parsing |
 | `crates/analysis` | Flattened stylesheets, `analyze`, diagnostics; `explain`, with HTML pages, states and `@import` |
-| `crates/compiler` | `.ubis.css`: parsing, checks, composition, output, markup, `prune` (reads scripts in `src/values/`), `split` |
+| `crates/markup` | Elements and their classes in HTML, scripts and components; what an expression can give (`src/values/`) |
+| `crates/compiler` | `.ubis.css`: parsing, checks, composition, output, checks of markup, `prune`, `split` |
 | `crates/optimizer` | Rewrites of ordinary CSS |
 | `crates/project` | `ubis.config.json` and reading files; shared by the command line and the language server |
 | `crates/lsp` | The language server, `ubis lsp` |
@@ -55,7 +56,7 @@ Vite plugin or an example may be affected.
 - **Browsers decide.** Before relying on how CSS behaves, try it in all three engines, and keep the case as a
   browser test. A specification or memory is not enough.
 - **What cannot be followed is kept.** `prune` may only leave out what no script can use. A change to
-  `crates/compiler/src/values/` has to pass `tests/browser/values.test.mjs` and `components.test.mjs` with several
+  `crates/markup/src/values/` has to pass `tests/browser/values.test.mjs` and `components.test.mjs` with several
   seeds (`SEED=n node --test values.test.mjs`), which run random scripts and random projects. The same holds for
   `explain`, with `explain.test.mjs` and `states.test.mjs`.
 - **The optimizer is not trusted.** A new rewrite needs an argument in `docs/safety-model.md`, and has to pass

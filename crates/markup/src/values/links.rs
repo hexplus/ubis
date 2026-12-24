@@ -4,7 +4,7 @@ use super::Values;
 use super::code::*;
 use super::lexer::*;
 use super::roles::*;
-use crate::prune::origins;
+use crate::names::origins;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 

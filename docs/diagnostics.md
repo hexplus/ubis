@@ -92,7 +92,7 @@ What stops the compiler cannot be ignored: these are the errors in `.ubis.css` f
 | UB3003 | warning | Selector that can never match |
 | UB3004 | info | Custom property not defined in the analyzed files |
 | UB3005 | warning | An `@import` that browsers ignore, for example because it comes after other rules |
-| UB4001 | error | Two values of one axis on an element |
+| UB4001 | error / info | Two values of one axis on an element. A note if it takes two separate conditions |
 | UB4002 | warning / info | `axis:value` where the axis has no such value, or a class that resembles a modifier. The second is a warning if `externalCss` is set, otherwise a note |
 | UB4003 | warning | Modifier that is ambiguous here, or has no effect |
 | UB4004 | warning | Recipes on one element that no `@compose` combines |
@@ -151,7 +151,10 @@ Astro files. It scans text and does not run or type-check anything:
   them is a warning. An empty list, `[]`, says there are no others. Local files that they import are read
   too. For a class without a stylesheet you can list, such as one from a
   remote file or a script hook, list a small file containing `.name {}`.
-- Class strings with dynamic parts are not judged. Use the typed `classes()` helper there.
+- Expressions are read as far as their classes are written out: `a ? "b" : "c"`, `a && "b"`, templates, lists,
+  objects, and calls of `clsx`, `classnames`, `cx`, `cn` and `twMerge`. Classes that exclude each other, as the two
+  sides of `a ? "b" : "c"`, are not a mistake. For what is certain under a condition, the finding names the condition.
+- Variables are not followed. An element that has one in its class may have more classes than are seen.
 - Class names assembled elsewhere, for example in a constant, are not seen.
 
 ## The count of `analyze`

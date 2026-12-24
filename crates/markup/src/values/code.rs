@@ -6,7 +6,7 @@
 //! only find more meanings than there are.
 
 use super::lexer::*;
-use crate::markup::{Given, attributes, braces, script};
+use crate::scan::{Given, attributes, braces, script};
 use std::collections::HashMap;
 use ubis_analysis::Source;
 use ubis_syntax::Span;

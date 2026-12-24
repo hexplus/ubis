@@ -17,10 +17,11 @@ mod prune;
 mod split;
 mod types;
 mod urls;
-mod values;
+#[cfg(test)]
+mod values_tests;
 
 pub use imports::{load as load_imports, target as import_target};
-pub use markup::{SUFFIXES as MARKUP, Stylesheets, check as check_markup};
+pub use markup::{Stylesheets, check as check_markup};
 pub use model::{At, Axis, Model, Recipe, Slot, Token, Variant};
 pub use names::{Names, qualified};
 pub use parse::DIRECTIVES;
@@ -28,6 +29,7 @@ pub use prune::{Kept, Prune, Pruned};
 pub use split::check as check_split;
 pub use types::{KINDS as TOKEN_TYPES, kinds as token_types};
 pub use ubis_analysis::{Diagnostic, Severity, Source};
+pub use ubis_markup::SUFFIXES as MARKUP;
 pub use urls::{clean, relative};
 
 use std::collections::{HashMap, HashSet};

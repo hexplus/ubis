@@ -11,7 +11,7 @@
 | Native CSS, source map, manifest, TypeScript declarations | Yes |
 | Variants as classes, namespace, legacy attributes | Yes |
 | Properties, values, units and selectors that no browser accepts | Yes; compared with browsers on random declarations, and tried on published stylesheets. Not every mistake is noticed |
-| Checking class strings in markup | Yes; static strings only |
+| Checking classes in markup | Yes, with conditions; variables are not followed |
 | Ignoring findings, severity for a project, SARIF | Yes |
 | Conflict analysis between composed recipes | Yes |
 | `init`, `check`, `compile`, `watch`, `analyze`, `optimize` | Yes |
@@ -56,7 +56,7 @@ Windows (Node 26). The VS Code extension is tested on Linux only.
   `--html` needs HTML with nothing for a browser to repair.
 - Wrong values with several parts are often not noticed; see [diagnostics](diagnostics.md#names-and-values-ub0004-to-ub0008).
 - What browsers accept is recorded for one version of each. `tools/gen-validity.mjs` has to be run for newer ones.
-- The markup checker does not evaluate expressions; see [diagnostics](diagnostics.md).
+- The markup checker follows no variables; see [diagnostics](diagnostics.md#markup-ub4001-to-ub4007).
 - Global CSS from elsewhere that targets a modifier's name, such as `.danger`, still applies.
 - Leaving out variants does little for applications whose variants arrive as data; see
   [ADR 6](adr/0006-pruning.md).
