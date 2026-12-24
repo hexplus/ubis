@@ -22,6 +22,8 @@ styles in one tree: importance, layer, specificity, scoping proximity, order.
   otherwise there is no winner. A scope in a scope has its roots among the elements of the outer one,
   and only the distance to the inner root counts.
 
+- `&` where a selector around it is for a pseudo-element, as in `p, .a::before { &.b { … } }`. That one matches
+  nothing, and browsers count its specificity differently, so it is unknown if it is the highest.
 - `style` attributes, in `explain` only: they beat every rule of the same importance, whatever its layer.
 
 Not considered at all: other stylesheets, scripts, user styles, shadow trees, animations and transitions.

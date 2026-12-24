@@ -103,6 +103,13 @@ pub struct Ir {
     pub registered: bool,
     /// Elements of a page with a `style` attribute that cannot be read.
     pub unclear: Vec<usize>,
+    /// Each layer where it is named: its path, and what is around that.
+    pub layers: Vec<(String, String)>,
+    /// The path of the layer of each rule.
+    pub layer_of: Vec<Option<String>>,
+    /// How many declarations and mentions of layers come before each of
+    /// `unmodeled`.
+    pub before: Vec<(usize, usize)>,
 }
 
 /// `sheets` are taken in order, as if concatenated.
@@ -497,13 +504,13 @@ impl Builder<'_> {
                             // Names count only where the conditions hold.
                             if ctx.holds != Tri::No {
                                 let name = normalize(prelude);
-                                inner.layer = Some(self.layer(&name, ctx.layer, ctx.open()));
+                                inner.layer = Some(self.layer(&name, ctx.layer, ctx.open(), ctx));
                             }
                             self.items(&r.items, &inner, sheet);
                         }
                         ("layer", false) => {
                             for name in prelude.split(',').filter(|_| ctx.holds != Tri::No) {
-                                self.layer(&normalize(name), ctx.layer, ctx.open());
+                                self.layer(&normalize(name), ctx.layer, ctx.open(), ctx);
                             }
                         }
                         ("scope", true) => {
@@ -610,7 +617,8 @@ impl Builder<'_> {
             && named != Tri::No
         {
             let open = named != Tri::Yes || ctx.open();
-            inner.layer = Some(self.layer(name, ctx.layer, open));
+            let layer = self.layer(name, ctx.layer, open, &inner);
+            inner.layer = Some(layer);
         }
         if circle {
             return;
@@ -644,6 +652,8 @@ impl Builder<'_> {
     }
 
     fn skip(&mut self, span: Span, reason: &str) {
+        let before = (self.ir.decls.len(), self.ir.layers.len());
+        self.ir.before.push(before);
         self.ir.unmodeled.push(Unmodeled {
             source: self.source,
             span,
@@ -652,7 +662,7 @@ impl Builder<'_> {
     }
 
     /// Register a possibly dotted layer name; returns the innermost layer.
-    fn layer(&mut self, name: &str, parent: Option<usize>, conditional: bool) -> usize {
+    fn layer(&mut self, name: &str, parent: Option<usize>, conditional: bool, ctx: &Ctx) -> usize {
         let mut at = parent;
         for part in name.split('.') {
             let part = part.trim();
@@ -672,7 +682,29 @@ impl Builder<'_> {
                 self.layers.len() - 1
             }));
         }
-        at.unwrap_or(0)
+        let at = at.unwrap_or(0);
+        let conditions = ctx.conditions.iter().map(|c| c.text.as_str());
+        let rule = ctx
+            .parent
+            .iter()
+            .map(|(r, _)| self.ir.rules[*r].text.as_str());
+        let around: Vec<&str> = conditions.chain(rule).collect();
+        let mention = (self.path(at), around.join(" "));
+        self.ir.layers.push(mention);
+        at
+    }
+
+    /// Layers without a name are told apart by their number.
+    fn path(&self, layer: usize) -> String {
+        let node = &self.layers[layer];
+        let name = match node.name.is_empty() {
+            true => format!("<{layer}>"),
+            false => node.name.clone(),
+        };
+        match node.parent {
+            Some(p) => format!("{}.{name}", self.path(p)),
+            None => name,
+        }
     }
 
     fn finish(mut self) -> Ir {
@@ -706,6 +738,8 @@ impl Builder<'_> {
                 };
             }
         }
+        let paths = self.rule_layers.iter().map(|l| l.map(|l| self.path(l)));
+        self.ir.layer_of = paths.collect();
         self.ir
     }
 }

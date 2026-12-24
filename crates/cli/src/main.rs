@@ -5,6 +5,7 @@
 mod fix;
 mod rename;
 mod report;
+mod verify;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use report::{Format, report};
@@ -51,6 +52,9 @@ enum Command {
     /// Give a class, an ID, a custom property or an animation another name, in
     /// styles, markup and scripts
     Rename(rename::RenameArgs),
+    /// Prove that a changed stylesheet gives every element the same styles, or
+    /// say what may be different
+    Verify(verify::VerifyArgs),
     /// Compile .ubis.css files to CSS, a manifest and typed helpers
     Compile(CompileArgs),
     /// Compile, then again whenever an input changes
@@ -255,6 +259,7 @@ fn run(command: Command) -> Result<bool> {
         Command::Check(a) => check_command(&a),
         Command::Fix(a) => fix::run(&a),
         Command::Rename(a) => rename::run(&a),
+        Command::Verify(a) => verify::run(&a),
         Command::Compile(a) => compile_once(&a),
         Command::Watch(a) => watch(&a),
         Command::Analyze {

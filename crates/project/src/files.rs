@@ -159,7 +159,9 @@ pub fn imported_or(
     other: &dyn Fn(&str) -> Option<Option<String>>,
 ) -> Option<Source> {
     let url = url.split(['?', '#']).next().unwrap_or(url);
-    if url.is_empty() || url.starts_with(['/', '\\']) || url.contains(':') {
+    // Nothing else is a stylesheet, and a finding can show lines of it.
+    let css = url.to_ascii_lowercase().ends_with(".css");
+    if !css || url.starts_with(['/', '\\']) || url.contains(':') {
         return None;
     }
     let dir = Path::new(from).parent().unwrap_or(Path::new(""));

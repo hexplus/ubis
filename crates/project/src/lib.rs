@@ -11,6 +11,7 @@ pub mod modules;
 pub mod origins;
 pub mod page;
 pub mod site;
+pub mod verify;
 
 pub use config::Config;
 

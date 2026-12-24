@@ -208,7 +208,8 @@ impl Planner<'_> {
             let mut alive = 0;
             for d in declarations(r) {
                 let twin = last[&key(text, d)];
-                if twin == d.span {
+                // A comment may be a licence or a directive; leave what has it.
+                if twin == d.span || d.span.of(self.src).contains("/*") {
                     alive += 1;
                     continue;
                 }
@@ -219,9 +220,9 @@ impl Planner<'_> {
                     because_of: Some(twin),
                 });
             }
-            // A comment may be a licence or a directive; leave its rule. And an
-            // empty `::before` rule is observable: Firefox reports different
-            // computed styles for a pseudo-element no rule mentions.
+            // The same for a rule with a comment. And an empty `::before` rule is
+            // observable: Firefox reports different computed styles for a
+            // pseudo-element no rule mentions.
             let mentions_box = r.items.is_empty() && has_pseudo_element(text);
             let removable = i >= headers && !mentions_box;
             if alive == 0 && removable && !r.span.of(self.src).contains("/*") {

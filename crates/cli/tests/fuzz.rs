@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use ubis_analysis::explain::{Element, explain, explain_in, queried_styles};
 use ubis_analysis::imports::link;
 use ubis_analysis::page::Page;
+use ubis_analysis::same::differences;
 use ubis_analysis::source_map::Map;
 use ubis_analysis::{check, ir};
 use ubis_compiler::{Options, Prune, Source, Stylesheets, check_markup, check_split, compile};
@@ -252,6 +253,18 @@ fn check_all(src: &str) {
         d.render(&sources);
         d.to_json(&sources);
     }
+
+    // The same as itself. Compared with a part of it, nothing breaks.
+    let alone = |text: String| {
+        let path = "x.css".into();
+        link(vec![Source { path, text }], &|_, _| None)
+    };
+    let whole = alone(src.into());
+    if let Ok(found) = differences(&whole, &alone(src.into())) {
+        assert!(found.is_empty(), "{found:?}");
+    }
+    let half = alone(src[..boundary(src, src.len() / 2)].into());
+    let _ = (differences(&whole, &half), differences(&half, &whole));
 
     let sheet = parse(src);
     let mut window = Environment::default();

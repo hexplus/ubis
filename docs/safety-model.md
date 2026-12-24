@@ -12,13 +12,14 @@ observes the stylesheet itself. Not covered:
 
 Do not optimize stylesheets whose rules are edited by scripts.
 
-[`ubis fix`](corrections.md) uses OPT001 and the same verifier.
+[`ubis fix`](corrections.md) uses OPT001 and the same verifier. [`ubis verify`](verifying.md) compares any two
+stylesheets, and knows more ways in which they can be the same.
 
 ## Rewrites
 
 | ID | Rewrite | Condition |
 | --- | --- | --- |
-| OPT001 | Remove a declaration | An identical one (name, value, importance) follows, for the same selector list text, in the same block |
+| OPT001 | Remove a declaration | An identical one (name, value, importance) follows, for the same selector list text, in the same block; no comment inside |
 | OPT002 | Remove a rule without declarations | No comment inside; if it was empty to begin with, no pseudo-element in the selector; no `@import`, `@namespace` or `@charset` later in the file |
 | OPT003 | Join two rules | Direct neighbours with the same selector list text and no comment between |
 

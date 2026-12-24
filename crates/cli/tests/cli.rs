@@ -1556,3 +1556,105 @@ fn a_recipe_is_not_renamed_by_halves() {
     let text = d.ok("rename .other .x --dry-run");
     assert!(text.contains("would change 2 place(s)"), "{text}");
 }
+
+#[test]
+fn only_stylesheets_are_read_through_imports() {
+    let d = Dir::new("import-other");
+    d.write(".env", "SECRET=abc {colr: red}");
+    d.write("a.css", "@import '.env'; @import 'b.CSS?x'; .a { top: 0 }");
+    d.write("b.CSS", ".b { colr: red }");
+    for args in ["check .", "check a.css", "analyze a.css"] {
+        let o = d.run(args);
+        let text = String::from_utf8_lossy(&[o.stdout, o.stderr].concat()).into_owned();
+        assert!(!text.contains("SECRET"), "{text}");
+        assert!(text.contains("b.CSS"), "{args}: {text}");
+    }
+}
+
+#[test]
+fn a_changed_stylesheet_is_compared() {
+    let d = Dir::new("verify");
+    d.write("a.css", ".a, .b { top: 0; left: 0 }\n.c { top: 1px }");
+    d.write(
+        "b.css",
+        ".b { left: 0; top: 0 }\n.a { top: 0; left: 0 }\n.c { top: 1px }",
+    );
+    assert_eq!(
+        d.ok("verify a.css b.css"),
+        "same: b.css\nthese stylesheets give every element the same styles as before\n"
+    );
+    d.write("b.css", ".c { top: 1px }\n.a, .b { top: 0; left: 1px }");
+    let o = d.run("verify a.css b.css --format json");
+    assert_eq!(o.status.code(), Some(1));
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["same"], false);
+    let l = v["files"][0]["differences"].as_array().unwrap();
+    let kinds: Vec<_> = l.iter().map(|d| d["kind"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["gone", "new", "order"], "{l:?}");
+    assert_eq!(l[0]["old"]["line"], 1);
+    assert_eq!(l[2]["second"]["text"], ".a, .b { top: 0 }");
+    d.write("c.css", ".a { top: 0");
+    assert!(!d.run("verify a.css c.css").status.success());
+    for wrong in [
+        "verify a.css",
+        "verify a.css d.css",
+        "verify a.css b.css c.css",
+        "verify a.css x.scss",
+    ] {
+        assert_eq!(d.code(wrong), 2, "{wrong}");
+    }
+}
+
+#[test]
+fn everything_since_a_commit_is_compared() {
+    let d = Dir::new("verify-since");
+    git(&d, &["init", "-q"]);
+    d.write("a.css", "@import 'sub/b.css';\n.a { top: 0 }\n");
+    d.write("sub/b.css", ".b { top: 0; left: 0 }");
+    d.write(
+        "x.vue",
+        "<template><p class=\"a\"/></template>\n<style>.v { top: 0; left: 0 }</style>",
+    );
+    d.write("r.ubis.css", "@recipe r { top: 0 }");
+    d.write("y.html", "<p>");
+    git(&d, &["add", "."]);
+    git(&d, &["commit", "-qm", "x"]);
+    assert_eq!(d.ok("verify --since HEAD"), "no stylesheet changed\n");
+
+    d.write("sub/b.css", ".b { left: 0 }\r\n\r\n.b { top: 0 }");
+    d.write(
+        "x.vue",
+        "<template><p class=\"a\"/></template>\n<style>.v { left: 0; top: 0 }</style>",
+    );
+    d.write("y.html", "<b>");
+    let text = d.ok("verify --since HEAD");
+    assert!(text.contains("same: sub/b.css\nsame: x.vue\n"), "{text}");
+    assert!(
+        text.contains("  y.html\n") && !text.contains("a.css"),
+        "{text}"
+    );
+
+    // What is new, gone or not CSS is not said to be the same.
+    d.write("n.css", ".n { top: 0 }");
+    d.write("empty.css", "");
+    d.write("r.ubis.css", "@recipe r { top: 1px }");
+    fs::remove_file(d.0.join("a.css")).unwrap();
+    let o = d.run("verify --since HEAD --format json");
+    assert_eq!(o.status.code(), Some(1));
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    let files = v["files"].as_array().unwrap().iter();
+    let files: Vec<_> = files
+        .map(|f| (f["file"].as_str().unwrap(), f["answer"].as_str().unwrap()))
+        .collect();
+    let want = [
+        ("a.css", "undecided"),
+        ("empty.css", "same"),
+        ("n.css", "undecided"),
+        ("r.ubis.css", "undecided"),
+        ("sub/b.css", "same"),
+        ("x.vue", "same"),
+    ];
+    assert_eq!(files, want);
+    assert_eq!(d.code("verify --since HEAD sub"), 0);
+    assert_eq!(d.code("verify --since nope"), 2);
+}

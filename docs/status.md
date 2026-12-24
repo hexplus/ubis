@@ -23,6 +23,7 @@
 | `init`, `check`, `fix`, `compile`, `watch`, `analyze`, `optimize` | Yes |
 | `explain`, for recipes, any CSS, and elements of an HTML file with its own stylesheets | Yes; the winner and the value are compared with browsers on random pages |
 | Rewrites OPT001 to OPT003 with verification | Yes |
+| [`verify`](verifying.md): is a changed stylesheet the same for every element? | Yes; compared with browsers on random stylesheets and changes |
 | Vite plugin: hot updates, overlay, build errors, `vite build --watch` | Yes; not published |
 | Language server, `ubis lsp`, and a VS Code extension | Yes; not published. See [editors](editors.md) |
 | [Playground](https://hexplus.github.io/ubis/) in the browser | Yes, in the three browsers. One stylesheet and one page; no `prune`, `split` or imports |

@@ -299,7 +299,8 @@ pub(super) fn group(src: &str, open: usize) -> Option<Vec<Token>> {
             return None;
         }
         if lexer.open.is_empty() {
-            return Some(out);
+            // Broken code can have something else here than a bracket.
+            return (out[0].kind == Kind::Open).then_some(out);
         }
     }
 }
