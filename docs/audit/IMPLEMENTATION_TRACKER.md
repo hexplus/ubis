@@ -7,25 +7,120 @@ A state is one of NOT_STARTED, IN_PROGRESS, IMPLEMENTED, VERIFIED, BLOCKED and D
 acceptance criteria were checked, and the evidence says how. Evidence is from 24 December 2026, on the machine of the
 baseline.
 
+Priorities follow the [plan](IMPLEMENTATION_PLAN.md): **P0** is correctness and correction for any CSS, **P1** debugging,
+integration and daily use, **P2** advanced work, **P3** the language of recipes.
+
 | Task | Priority | What | Depends on | State |
 | --- | --- | --- | --- | --- |
 | [C1](#c1-slots-follow-the-nearest-recipe) | P0 | Slots follow the nearest recipe | | VERIFIED |
 | [C2](#c2-css-that-browsers-do-not-know) | P0 | CSS that browsers do not know is reported | | VERIFIED |
 | [C3](#c3-explain-and-invalid-declarations) | P0 | `explain` and invalid declarations | C2 | VERIFIED |
-| [C4](#c4-imports) | P1 | Imports in `analyze` and `externalCss` | | VERIFIED |
-| [C5](#c5-findings-can-be-suppressed) | P1 | Findings can be suppressed | | VERIFIED |
-| [S1](#s1-class-expressions-in-check) | P1 | Class expressions in `check` | | NOT_STARTED |
-| [S2](#s2-a-graph-of-what-uses-what) | P2 | A graph of what uses what | | NOT_STARTED |
-| [S3](#s3-unused-tokens-and-keyframes) | P2 | Unused tokens and keyframes | S1, S2 | NOT_STARTED |
-| [F1](#f1-a-cache-between-runs) | P2 | A cache between runs | S2 | NOT_STARTED |
-| [D1](#d1-editors) | P2 | References, renaming, semantic highlighting | S2 | NOT_STARTED |
-| [D2](#d2-impact-of-a-change) | P2 | Impact of a change | S2 | NOT_STARTED |
+| [C4](#c4-imports) | P0 | Imports in `analyze` and `externalCss` | | VERIFIED |
+| [C5](#c5-findings-can-be-suppressed) | P0 | Findings can be suppressed | | VERIFIED |
+| [U1](#u1-check-any-project) | P0 | `ubis check` for any project | C4 | VERIFIED |
+| [U2](#u2-classes-without-effect) | P0 | Classes without effect | U1 | VERIFIED |
+| [U3](#u3-validation-beyond-declarations) | P0 | Validation beyond declarations | C2 | NOT_STARTED |
+| [X1](#x1-corrections) | P0 | `ubis fix` | U1 | NOT_STARTED |
+| [P1](#p1-explain-any-page) | P1 | `explain` for any page | | NOT_STARTED |
+| [I1](#i1-only-new-findings) | P1 | Only new findings fail in CI | U1 | NOT_STARTED |
+| [T1](#t1-source-maps) | P1 | Source maps as input | U1 | NOT_STARTED |
+| [T2](#t2-tailwind-and-bootstrap) | P1 | Tailwind and Bootstrap | U2 | IN_PROGRESS |
+| [T3](#t3-css-modules) | P1 | CSS Modules | U1 | NOT_STARTED |
+| [D1](#d1-editors) | P1 | Editors: ordinary CSS, references, renaming | U1, X1 | NOT_STARTED |
+| [S1](#s1-class-expressions-in-check) | P1 | Class expressions in `check` | | VERIFIED |
 | [E1](#e1-sarif) | P1 | SARIF | | VERIFIED |
-| [E2](#e2-other-build-tools) | P2 | Build tools other than Vite | | NOT_STARTED |
 | [E3](#e3-a-first-release) | P1 | A first release | | BLOCKED |
-| [E4](#e4-mcp-server) | P3 | MCP server | D2 | NOT_STARTED |
-| [V1](#v1-comparison-and-corpus) | P2 | Comparison and corpus | | NOT_STARTED |
+| [V1](#v1-comparison-and-corpus) | P1 | Comparison and corpus | | NOT_STARTED |
 | [V2](#v2-independent-review) | P1 | Independent review of everything above | all | NOT_STARTED |
+| [D2](#d2-impact-of-a-change) | P2 | Impact of a change | U1 | NOT_STARTED |
+| [S2](#s2-a-graph-of-what-uses-what) | P2 | A graph of what uses what | | NOT_STARTED |
+| [F1](#f1-a-cache-between-runs) | P2 | A cache between runs | | NOT_STARTED |
+| [E2](#e2-other-build-tools) | P2 | Build tools other than Vite | | NOT_STARTED |
+| [E4](#e4-mcp-server) | P2 | MCP server | D2 | NOT_STARTED |
+| [S3](#s3-unused-tokens-and-keyframes) | P3 | Unused tokens and keyframes in recipes | S2 | NOT_STARTED |
+
+## U1: Check any project
+
+- **Description:** `ubis check [PATHS]` reads CSS, styles in components and `style` attributes, and classes in markup,
+  without configuration, and says what it did not read.
+- **Accepted when:** public projects can be checked as they are, and what is reported there is right.
+- **Source:** `crates/project/src/discover.rs`, `site.rs`, `crates/markup/src/embedded.rs`
+- **Tests:** `any_project_can_be_checked` and `a_project_with_recipes_is_checked_as_a_whole` in
+  `crates/cli/tests/cli.rs`; `crates/cli/tests/fuzz.rs`
+- **Evidence:** Tried on nine public repositories: AdminLTE, SB Admin 2, HTML5 Boilerplate, Starlight, VitePress,
+  Excalidraw, Taxonomy, RealWorld for Svelte and the documentation of Bluesky. Six warnings in all, each looked at by
+  hand: an invalid `animation-timing-function`, two repeated declarations, and a class without effect in three places.
+  All are real. Between 0.07 and 0.6 s for each.
+- **Remaining:** No way to leave out a directory except by naming the others. Sass and Less are not read.
+
+## U2: Classes without effect
+
+- **Description:** UB5001: nothing is left of a class, because other classes of the element win.
+- **Accepted when:** on random pages, taking away a reported class changes nothing in any engine.
+- **Source:** `crates/analysis/src/effects.rs`, `crates/project/src/site.rs`
+- **Tests:** `tests/browser/effects.test.mjs`; the tests in `effects.rs`
+- **Evidence:** About 740 reported classes in each run; none changed a computed style, with four seeds. The first version
+  failed this test: it took the order of layers from another stylesheet.
+- **Remaining:** How many such classes are missed is not measured. Nested selectors with `&` are left alone.
+
+## U3: Validation beyond declarations
+
+- **Description:** Media and container queries, `@supports`, selectors of keyframes, `@property`, at-rules in the wrong
+  place, animations that no `@keyframes` defines.
+- **Accepted when:** nothing that a tested browser accepts is reported.
+- **Source:** `crates/analysis/src/validity.rs`
+- **Tests, evidence:** none yet.
+- **Remaining:** everything.
+
+## X1: Corrections
+
+- **Description:** `ubis fix`: edits with a class, shown as a diff, checked, and written only if nothing else changed.
+- **Accepted when:** what is called safe changes no computed style on random pages, and no correction adds a finding.
+- **Source:** none yet.
+- **Tests, evidence:** none yet.
+- **Remaining:** everything.
+
+## P1: Explain any page
+
+- **Description:** Take the stylesheets from the page, resolve custom properties, and say what is inherited.
+- **Accepted when:** answers agree with browsers on random pages.
+- **Source:** `crates/analysis/src/explain.rs`
+- **Tests, evidence:** none yet.
+- **Remaining:** everything.
+
+## I1: Only new findings
+
+- **Description:** Compare with a file of known findings, or with another commit.
+- **Accepted when:** an old finding never fails a run, also after lines have moved, and a new one does.
+- **Source:** none yet.
+- **Tests, evidence:** none yet.
+- **Remaining:** everything.
+
+## T1: Source maps
+
+- **Description:** Findings in generated CSS name the place in Sass, Less or other source.
+- **Accepted when:** places are right for the output of the real compilers.
+- **Source:** none yet.
+- **Tests, evidence:** none yet.
+- **Remaining:** everything.
+
+## T2: Tailwind and Bootstrap
+
+- **Description:** Markup with their classes, judged by the CSS they produce.
+- **Accepted when:** tests with the published packages find conflicts and leave responsive and state variants alone.
+- **Source:** `crates/analysis/src/effects.rs`
+- **Tests:** none in the repository yet.
+- **Evidence:** By hand with Tailwind 3 and 4: `p-4 p-8`, `hover:p-2 hover:p-3` and `flex grid` are reported,
+  `p-4 md:p-8`, `px-2 p-4` and `hidden md:flex` are not.
+- **Remaining:** Automated tests.
+
+## T3: CSS Modules
+
+- **Description:** `:global`, `:local`, `composes` and `@value` in ordinary files, and classes used as `styles.name`.
+- **Accepted when:** the output of the real compiler and Ubis agree about which names there are.
+- **Source:** `crates/project/src/site.rs`
+- **Tests, evidence:** none yet. Their syntax is not reported as wrong.
+- **Remaining:** Uses of `styles.name` are not judged.
 
 ## C1: Slots follow the nearest recipe
 
@@ -86,11 +181,12 @@ baseline.
 
 ## S1: Class expressions in `check`
 
-- **Description:** Judge classes that scripts put together, with the code that `prune` uses.
-- **Accepted when:** no certain finding for a class that a script can make, on random scripts and projects.
-- **Source:** `crates/compiler/src/values/`, `crates/compiler/src/check.rs`
-- **Tests, evidence:** none yet. `values.test.mjs` and `components.test.mjs` have to be extended.
-- **Remaining:** everything.
+- **Description:** Judge classes that expressions put together: conditions, templates, lists, and functions such as `clsx`.
+- **Accepted when:** no certain finding for classes that are never on an element together.
+- **Source:** `crates/markup/src/values/classes.rs`, `crates/compiler/src/markup.rs`
+- **Tests:** the tests in `classes.rs`; `classes_that_depend_on_conditions` in `crates/compiler/src/tests.rs`
+- **Evidence:** The tests above pass. No findings in the examples and in the stress project.
+- **Remaining:** Variables are not followed.
 
 ## S2: A graph of what uses what
 
@@ -118,7 +214,7 @@ baseline.
 
 ## D1: Editors
 
-- **Description:** References, renaming, semantic highlighting and symbols of the workspace.
+- **Description:** Findings, corrections, hover and navigation in ordinary CSS; references and renaming.
 - **Accepted when:** renaming changes each certain use, and says which uses it cannot be certain of.
 - **Source:** `crates/lsp`, `editors/vscode`
 - **Tests, evidence:** none yet.

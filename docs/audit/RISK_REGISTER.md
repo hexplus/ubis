@@ -4,6 +4,7 @@
 | --- | --- | --- | --- |
 | Valid CSS is reported as wrong | P0 | Asked of three browsers; about 72,000 declarations per run, and 902 published files without a false report | The table ages with every browser release. Findings are "possible" warnings, and can be ignored |
 | Ubis says "safe" where it does not know | P0 | Three-valued answers, compared with browsers on random pages | Everything in [the model's limits](../cascade-model.md) |
+| Findings in projects that never chose the rules of Ubis | P0 | Only what browsers discard, what repeats, and what has no effect. Tried on public projects | Which findings people want is not known |
 | A rewrite changes a page | P0 | Separate verifier, random tests | Scripts that edit rules; [not covered](../safety-model.md) |
 | `prune` leaves out what is used | P0 | Random scripts and projects | Not tried on a real project |
 | Hostile or broken input | P1 | No unsafe code; limits for nesting, files, comparisons; fuzzing | Fuzzing is random and not guided by coverage. Memory is not limited beyond 32 MiB per file |
