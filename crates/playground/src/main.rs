@@ -15,6 +15,7 @@ use ubis_analysis::explain::{explain_in, queried_styles};
 use ubis_analysis::imports::link;
 use ubis_analysis::ir::build_linked;
 use ubis_analysis::page::Page;
+use ubis_analysis::value::trace;
 use ubis_analysis::{Source, check, suppress};
 use ubis_compiler::{Options, Stylesheets, check_markup, compile};
 use ubis_syntax::{Environment, LineIndex, Span};
@@ -137,8 +138,17 @@ fn explain(
         }
         ir = build_linked(&linked, &window);
     }
-    let e = explain_in(&ir, page, &property);
-    Ok(e.to_json(&ir, &property, &|d| place(ir.decls[d].span)))
+    ir.attach(&page);
+    let place = |d: usize| {
+        let decl = &ir.decls[d];
+        match ir.rule_of(decl).element {
+            Some(e) => format!("{HTML}:{}", page.line(e)),
+            None => place(decl.span),
+        }
+    };
+    let mut v = explain_in(&ir, page.clone(), &property).to_json(&ir, &property, &place);
+    v["value"] = trace(&ir, &page, &property).to_json(&ir, &page, &place);
+    Ok(v)
 }
 
 #[cfg(test)]

@@ -101,12 +101,12 @@ wins                  background-color: var(--color-danger)
     ranks below the one above by specificity
 ```
 
-For any other CSS, name the files and the element. An HTML file adds everything around the element, and the
-state and the window can be given as well:
+For any other CSS, name a page and an element. The stylesheets are those of the page. The state and the window can
+be given as well:
 
 ```sh
+ubis explain --html page.html --select "#save" --property color --state hover --media "width: 800px"
 ubis explain --css app.css --class btn --property color
-ubis explain --css app.css --html page.html --select "#save" --state hover --media "width: 800px" --property color
 ```
 
 If the answer depends on something Ubis was not told, it says on what.
@@ -135,7 +135,7 @@ It does not protect you from
 
 - **global names**: a `.danger` rule in another stylesheet still applies to your button. Writing `tone:danger`
   avoids that;
-- **what it cannot see**: class names put together at runtime, inline styles, scripts, and stylesheets it was not
+- **what it cannot see**: class names put together at runtime, scripts, and stylesheets it was not
   given;
 - **every wrong value**: in values with several parts, most mistakes go unnoticed. A linter for ordinary CSS, such as
   Stylelint, can check the output for more;
@@ -264,7 +264,7 @@ that is tested.
 - **You like utility classes.** Ubis has none. You name things and write CSS.
 - **The project is small.** For a few pages, or components without variants, plain CSS is enough.
 - **Class names come from a CMS or a database.** They work, but Ubis cannot check them, and `prune` cannot see them.
-- **You need certainty about everything.** Styles from scripts, inline styles and stylesheets that were not given
+- **You need certainty about everything.** Styles from scripts and stylesheets that were not given
   to Ubis can be outside what it knows. Where it cannot tell, it says so.
 
 ## Documentation

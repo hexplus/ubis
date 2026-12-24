@@ -338,6 +338,11 @@ pub(crate) fn animation_word(word: &str) -> bool {
         })
 }
 
+/// Does a tested browser know this property?
+pub(crate) fn is_property(name: &str) -> bool {
+    PROPERTIES.binary_search_by_key(&name, |p| p.0).is_ok()
+}
+
 /// Do browsers take this declaration? `No` follows from the grammar of CSS,
 /// `Unknown` means that no tested browser does.
 pub fn accepted(name: &str, value: &str) -> Tri {
@@ -359,6 +364,89 @@ pub fn accepted(name: &str, value: &str) -> Tri {
         None => Tri::Yes,
         Some(p) if p.certain => Tri::No,
         Some(_) => Tri::Unknown,
+    }
+}
+
+/// Is this certainly a value that browsers take? For simple ones only; not a
+/// word about any other.
+pub(crate) fn surely(name: &str, value: &str) -> bool {
+    /// These take one to four.
+    const SIDES: [&str; 6] = [
+        "margin",
+        "padding",
+        "inset",
+        "scroll-margin",
+        "scroll-padding",
+        "border-width",
+    ];
+    let Ok(i) = PROPERTIES.binary_search_by_key(&name, |p| p.0) else {
+        return false;
+    };
+    let (_, takes, words) = PROPERTIES[i];
+    let has = |kind: u16| takes & kind != 0;
+    let mut tokens = lex(value).tokens;
+    tokens.retain(|t| !matches!(t.kind, Kind::Whitespace | Kind::Comment));
+    let single = |t: &Token| match &t.kind {
+        Kind::Ident(w) => {
+            let w = &*w.to_ascii_lowercase();
+            let own = WORDS[words as usize].split(' ').any(|k| k == w);
+            own || (has(COLOR) && COLORS.binary_search(&w).is_ok())
+        }
+        // Some take only whole numbers.
+        Kind::Number(n) => {
+            has(NUMBER) && *n >= 1.0 && n.fract() == 0.0 && *n <= 100.0 || has(ZERO) && *n == 0.0
+        }
+        Kind::Percentage => has(PERCENTAGE) && !t.span.of(value).starts_with(['-', '+']),
+        Kind::Dimension(n, u) => {
+            let kind = match &*u.to_ascii_lowercase() {
+                "px" | "em" | "rem" | "ch" | "ex" | "vw" | "vh" | "vmin" | "vmax" | "cm" | "mm"
+                | "in" | "pt" | "pc" => LENGTH,
+                "s" | "ms" => TIME,
+                "deg" | "turn" | "rad" => ANGLE,
+                _ => 0,
+            };
+            has(kind) && *n > 0.0
+        }
+        Kind::Hash(h, _) => {
+            let hex = h.bytes().all(|b| b.is_ascii_hexdigit());
+            has(COLOR) && hex && matches!(h.len(), 3 | 4 | 6 | 8)
+        }
+        _ => false,
+    };
+    match &tokens[..] {
+        [
+            Token {
+                kind: Kind::Ident(w),
+                ..
+            },
+        ] if WIDE.contains(&&*w.to_ascii_lowercase()) => true,
+        [one] => single(one),
+        [first, inner @ .., last] if matches!(first.kind, Kind::Function(_)) => {
+            let Kind::Function(f) = &first.kind else {
+                return false;
+            };
+            let rgb = f.eq_ignore_ascii_case("rgb") || f.eq_ignore_ascii_case("rgba");
+            let number = |t: &Token| matches!(t.kind, Kind::Number(_));
+            let sign = |t: &Token, c: char| match t.kind {
+                Kind::Comma => c == ',',
+                Kind::Delim(d) => c == d,
+                _ => false,
+            };
+            let shape = match inner {
+                [r, g, b] => [r, g, b].into_iter().all(number),
+                [r, g, b, s, a] if sign(s, '/') => [r, g, b, a].into_iter().all(number),
+                [r, c, g, d, b] => {
+                    [r, g, b].into_iter().all(number) && sign(c, ',') && sign(d, ',')
+                }
+                [r, c, g, d, b, e, a] => {
+                    let commas = [c, d, e].into_iter().all(|t| sign(t, ','));
+                    commas && [r, g, b, a].into_iter().all(number)
+                }
+                _ => false,
+            };
+            has(COLOR) && rgb && shape && matches!(last.kind, Kind::Close(_))
+        }
+        all => SIDES.contains(&name) && all.len() <= 4 && all.iter().all(single),
     }
 }
 

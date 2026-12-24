@@ -5,6 +5,7 @@ mod config;
 pub mod discover;
 pub mod files;
 pub mod fix;
+pub mod page;
 pub mod site;
 
 pub use config::Config;

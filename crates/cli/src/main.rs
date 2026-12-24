@@ -17,11 +17,12 @@ use ubis_analysis::explain::{
 use ubis_analysis::imports::{Linked, link};
 use ubis_analysis::ir::{Ir, build_for, build_linked};
 use ubis_analysis::page::Page;
+use ubis_analysis::value::trace;
 use ubis_analysis::{Diagnostic, Severity, Source, check};
 use ubis_cascade::selector::{AttrOp, Simple};
 use ubis_compiler::{Artifacts, Compilation, MARKUP, Pruned, compile, relative};
 use ubis_optimizer::optimize;
-use ubis_project::{Config, Settings, discover, files, site};
+use ubis_project::{Config, Settings, discover, files, page, site};
 use ubis_syntax::{Environment, LineIndex, Span, parse, selector::parse_list};
 
 type Result<T> = std::result::Result<T, String>;
@@ -168,15 +169,15 @@ struct ExplainArgs {
     parent: Vec<String>,
     /// Take the element from this HTML file, with everything around and inside
     /// it: a page, or a part with one element around it. All end tags have to
-    /// be written
-    #[arg(long, requires_all = ["css", "select"], conflicts_with_all = ["tag", "class", "attr", "exact", "parent"])]
+    /// be written. Without --css, its own stylesheets count
+    #[arg(long, requires = "select", conflicts_with_all = ["recipe", "tag", "class", "attr", "exact", "parent"])]
     html: Option<PathBuf>,
     /// Which element of the HTML file, as a selector
     #[arg(long, requires = "html")]
     select: Option<String>,
     /// The language that the server or a `<meta>` gives, which counts where no
     /// `lang` is written; empty for none
-    #[arg(long, requires = "css")]
+    #[arg(long, conflicts_with = "recipe")]
     lang: Option<String>,
     /// A state it is in, such as `hover`, or not in, such as `not-checked`.
     /// It is then not hovered, active or focused, unless you say so; `none`
@@ -198,7 +199,8 @@ struct ExplainArgs {
     /// whatever is not mentioned
     #[arg(long)]
     supports: Vec<String>,
-    #[arg(long)]
+    /// Also a custom one, as in `--property --tone`
+    #[arg(long, allow_hyphen_values = true)]
     property: String,
 }
 
@@ -802,17 +804,19 @@ fn explain_command(a: &ExplainArgs) -> Result<bool> {
             e.candidates.iter_mut().for_each(|x| x.decl = same[x.decl]);
             e.unread.iter_mut().for_each(|d| *d = same[*d]);
         }
-        print_explanation(&e, &c.ir, &property, a.format, false, |d| {
+        print_explanation(&e, &c.ir, &property, a.format, None, |d| {
             origin(&c, &s.sources, &c.css, d)
         });
         return Ok(true);
     }
 
-    if a.css.is_empty() {
-        return Err("pass --recipe NAME, or --css FILE with --tag, --class or --attr".into());
+    if a.css.is_empty() && a.html.is_none() {
+        return Err(
+            "pass --html FILE and --select, or --css FILE with --tag, --class or --attr, \
+             or --recipe NAME"
+                .into(),
+        );
     }
-    let linked = with_imports(&a.css)?;
-    let mut ir = build_linked(&linked, &window);
     let mut page = if let (Some(path), Some(selector)) = (&a.html, &a.select) {
         let html = files::read(path)?;
         let mut page = Page::read(&html).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -830,6 +834,14 @@ fn explain_command(a: &ExplainArgs) -> Result<bool> {
     if let Some(lang) = &a.lang {
         page.speak(lang);
     }
+    let html = a.html.as_deref().map(files::display).unwrap_or_default();
+    let linked = if a.css.is_empty() {
+        let roots = a.html.as_deref().map(page::roots).unwrap_or_default();
+        page::styles(&page, &html, &roots)
+    } else {
+        with_imports(&a.css)?
+    };
+    let mut ir = build_linked(&linked, &window);
     let styles = queried_styles(&ir, &page);
     if !styles.is_empty() {
         for (name, value, on) in &styles {
@@ -837,19 +849,29 @@ fn explain_command(a: &ExplainArgs) -> Result<bool> {
         }
         ir = build_linked(&linked, &window);
     }
-    let e = explain_in(&ir, page, &property);
+    ir.attach(&page);
+    let e = explain_in(&ir, page.clone(), &property);
+    let traced = trace(&ir, &page, &property);
     let lines: Vec<_> = linked
         .sources
         .iter()
         .map(|s| LineIndex::new(&s.text))
         .collect();
-    print_explanation(&e, &ir, &property, a.format, true, |d| {
+    let place = |d: usize| {
         let d = &ir.decls[d];
-        let source = ir.rule_of(d).source;
-        let s = &linked.sources[source];
-        let line = lines[source].locate(&s.text, d.span.start).0;
-        format!("{}:{line}", s.path)
-    });
+        let rule = ir.rule_of(d);
+        if let Some(e) = rule.element {
+            return match page.line(e) {
+                0 => "--attr".to_string(),
+                n => format!("{html}:{n}"),
+            };
+        }
+        let s = &linked.sources[rule.source];
+        let line = lines[rule.source].locate(&s.text, d.span.start).0;
+        format!("{}:{line}", page::file(&s.path))
+    };
+    let value = traced.to_json(&ir, &page, &place);
+    print_explanation(&e, &ir, &property, a.format, Some(value), place);
     Ok(true)
 }
 
@@ -930,15 +952,20 @@ fn print_explanation(
     ir: &Ir,
     property: &str,
     format: Style,
-    whole: bool,
+    value: Option<Value>,
     place: impl Fn(usize) -> String,
 ) {
-    let v = e.to_json(ir, property, &place);
+    let mut v = e.to_json(ir, property, &place);
+    let whole = value.is_some();
+    v["value"] = value.unwrap_or_default();
     let remarks = remarks(e, &v, property, whole);
     match format {
         Style::Json => println!("{v:#}"),
         Style::Human => {
             print_candidates(&v, property);
+            traced(&v["value"], property, &|s| format!("`{s}`"))
+                .iter()
+                .for_each(|l| println!("{l}"));
             remarks.iter().for_each(|r| println!("{r}"));
         }
         Style::Markdown => print!("{}", markdown(&v, property, &remarks)),
@@ -962,7 +989,11 @@ fn print_candidates(v: &Value, property: &str) {
             text(&r["value"]),
             important(r)
         );
-        println!("    {}  {}", text(&r["selector"]), text(&r["specificity"]));
+        if r["selector"] == ATTRIBUTE {
+            println!("    {ATTRIBUTE}");
+        } else {
+            println!("    {}  {}", text(&r["selector"]), text(&r["specificity"]));
+        }
         for c in list(&r["conditions"]) {
             println!("    under {}", text(c));
         }
@@ -986,6 +1017,54 @@ fn important(r: &Value) -> &'static str {
 
 fn uncertain_write(property: &str) -> String {
     format!("may not touch `{property}`, depending on writing mode and direction")
+}
+
+const ATTRIBUTE: &str = "style attribute";
+
+/// Where the value comes from in the end, if there is more to it than the
+/// winner. What is inside another is indented.
+fn traced(v: &Value, property: &str, code: &dyn Fn(&str) -> String) -> Vec<String> {
+    let from = |v: &Value| {
+        let f = &v["from"];
+        let element = code(text(&f["element"]));
+        match (text(&v["kind"]), f["property"].as_str()) {
+            ("inherited", _) => format!("inherited from {element}, {}", text(&f["source"])),
+            _ => format!("set on {element}, {}", text(&f["source"])),
+        }
+    };
+    let list: Vec<&Value> = list(&v["variables"]).collect();
+    let mut out = Vec::new();
+    let doubt = if v["checked"] == false {
+        ", if browsers take it: that was not checked"
+    } else {
+        ""
+    };
+    match text(&v["kind"]) {
+        "default" => out.push(format!(
+            "value: nothing sets {} here or where it could be inherited from; the browser's \
+             default for {} counts",
+            code(property),
+            code(text(&v["default"]))
+        )),
+        "initial" => out.push(format!("value: the initial value of {}", code(property))),
+        "open" => out.push(format!("value: open, because {}", text(&v["open"]))),
+        "inherited" => out.push(format!(
+            "value: {}{doubt}, {}",
+            code(text(&v["text"])),
+            from(v)
+        )),
+        "set" if !list.is_empty() => out.push(format!("value: {}{doubt}", code(text(&v["text"])))),
+        _ => {}
+    }
+    for x in list {
+        let name = code(text(&x["name"]));
+        out.push(match text(&x["kind"]) {
+            "default" | "initial" => format!("  {name} is not defined there"),
+            "open" => format!("  {name} is open: {}", text(&x["open"])),
+            _ => format!("  {name} is {}, {}", code(text(&x["text"])), from(x)),
+        });
+    }
+    out
 }
 
 /// For an issue or a review: a list with the code in it.
@@ -1025,6 +1104,10 @@ fn markdown(v: &Value, property: &str, remarks: &[String]) -> String {
     if v["candidates"] != json!([]) {
         out.push('\n');
     }
+    for l in traced(&v["value"], property, &code) {
+        let (indent, text) = l.split_at(l.len() - l.trim_start().len());
+        out += &format!("{indent}- {text}\n");
+    }
     for r in remarks {
         out += &format!("- {r}\n");
     }
@@ -1037,7 +1120,12 @@ fn remarks(e: &Explanation, v: &Value, property: &str, whole: bool) -> Vec<Strin
         .map(|r| format!("selector not understood, may matter: {}", text(r)))
         .collect();
     let otherwise = "it is inherited, or the browser's default";
+    let known = matches!(
+        v["value"]["kind"].as_str(),
+        Some("inherited" | "initial" | "default")
+    );
     match e.answer() {
+        Answer::Unset if known => {}
         Answer::Unset => out.push(format!(
             "nothing in the analyzed CSS sets `{property}` here: {otherwise}"
         )),
@@ -1057,7 +1145,7 @@ fn remarks(e: &Explanation, v: &Value, property: &str, whole: bool) -> Vec<Strin
     }
     if v["importsNotLoaded"] != 0 {
         out.push(format!(
-            "{} @import(s) not loaded: a web address, or no such file. Pass a copy with --css, before this one",
+            "{} stylesheet(s) not loaded: a web address, or no such file. Pass a copy with --css, before the others",
             v["importsNotLoaded"]
         ));
     }
@@ -1071,7 +1159,7 @@ fn remarks(e: &Explanation, v: &Value, property: &str, whole: bool) -> Vec<Strin
             "{more}, --container and --supports say more and can rule out more"
         ));
     }
-    out.push("inline styles, scripts and other stylesheets are not considered".into());
+    out.push("scripts, animations and other stylesheets are not considered".into());
     out
 }
 

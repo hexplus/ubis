@@ -142,7 +142,8 @@ impl Explanation {
                 "value": d.value,
                 "important": d.important,
                 "selector": r.text,
-                "specificity": c.precedence.specificity.map(|s| s.to_string()),
+                "specificity": c.precedence.specificity
+                    .filter(|_| r.element.is_none()).map(|s| s.to_string()),
                 "conditions": r.conditions.iter().map(|c| &c.text).collect::<Vec<_>>(),
                 "source": place(c.decl),
                 "because": c.because(),
@@ -206,7 +207,7 @@ pub fn explain_in(ir: &Ir, mut page: Page, property: &str) -> Explanation {
     explain_settled(ir, &page, property)
 }
 
-fn explain_settled(ir: &Ir, page: &Page, property: &str) -> Explanation {
+pub(crate) fn explain_settled(ir: &Ir, page: &Page, property: &str) -> Explanation {
     let element = &page.nodes[page.subject].element;
     let mut facts: Vec<Simple> = Vec::new();
     facts.extend(
@@ -281,6 +282,27 @@ fn explain_settled(ir: &Ir, page: &Page, property: &str) -> Explanation {
             continue;
         }
         let rule = ir.rule_of(d);
+        if let Some(e) = rule.element {
+            if e == page.subject {
+                let taken = accepted(&d.name, &d.value);
+                candidates.push(Candidate {
+                    decl: i,
+                    applies: match taken {
+                        Tri::Yes => Applies::Always,
+                        Tri::Unknown => Applies::Sometimes,
+                        Tri::No => Applies::Never,
+                    },
+                    precedence: ir.precedence(d, &Complex::simple(vec![Simple::Universal])),
+                    writes,
+                    loses_by: None,
+                    undecided: false,
+                    never: "browsers skip it, because its value is not valid",
+                    doubt: None,
+                    refused: taken == Tri::Unknown,
+                });
+            }
+            continue;
+        }
         if rule.invalid {
             continue;
         }
@@ -295,7 +317,10 @@ fn explain_settled(ir: &Ir, page: &Page, property: &str) -> Explanation {
             continue;
         }
         if element.closed && selectors.iter().all(|s| elsewhere(s, element, &facts)) {
-            left_out.insert(d.rule);
+            // Of an element described in full, there is nothing to add.
+            if !element.exact {
+                left_out.insert(d.rule);
+            }
             continue;
         }
         // The strongest selector of the list that matches is what counts. That
@@ -400,7 +425,7 @@ fn explain_settled(ir: &Ir, page: &Page, property: &str) -> Explanation {
     let default_winner = candidates
         .iter()
         .position(|c| c.applies == Applies::Always && c.writes == Tri::Yes);
-    let mut incomplete = false;
+    let mut incomplete = ir.unclear.contains(&page.subject);
     for i in 1..live {
         match compare(&candidates[i - 1].precedence, &candidates[i].precedence) {
             Some((Ordering::Greater, by)) => candidates[i].loses_by = Some(by),
@@ -534,8 +559,10 @@ fn rank(p: &Precedence) -> impl Ord + use<> {
         Layer::Unordered(n) => (0, i64::from(n)),
         Layer::Ranked(n) => (1, i64::from(n)),
         Layer::Unlayered => (2, 0),
+        // Also among those that are important.
+        Layer::Attached => (3, 0),
     };
-    let layer = if p.important {
+    let layer = if p.important && p.layer != Layer::Attached {
         (-layer.0, -layer.1)
     } else {
         layer

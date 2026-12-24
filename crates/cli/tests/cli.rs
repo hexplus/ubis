@@ -620,7 +620,7 @@ fn explaining_one_whole_element() {
     );
     d.write("b.css", "@import 'x'; .btn { color: red }");
     let text = d.ok("explain --css b.css --class btn --property color");
-    assert!(text.contains("1 @import(s) not loaded"), "{text}");
+    assert!(text.contains("1 stylesheet(s) not loaded"), "{text}");
     for bad in ["a>b", "a,b", ":hovr", "p::before", "[x^=y]", "}"] {
         let args = format!("explain --css a.css --property color --parent {bad}");
         assert_eq!(d.code(&args), 2, "{bad}");
@@ -1184,4 +1184,58 @@ fn corrections_that_make_it_worse_are_refused() {
     d.write("a.css", ".a { top: 0 }");
     d.write("b.css", ".a { top: 0 }");
     assert!(d.ok("fix").contains("corrected 0 finding(s)"));
+}
+
+#[test]
+fn explaining_a_page_with_its_own_styles() {
+    let d = Dir::new("explain-own");
+    d.write(
+        "site/css/base.css",
+        ":root { --text: #222 }\nbody { color: var(--text) }",
+    );
+    d.write(
+        "site/css/app.css",
+        "@import 'more.css';\n.btn { background: var(--accent, teal) }",
+    );
+    d.write("site/css/more.css", ".btn { order: 1 }");
+    d.write("site/css/print.css", ".btn { order: 2 }");
+    d.write(
+        "site/page.html",
+        "<!doctype html>\n<html><head><link rel=stylesheet href=css/base.css>\n\
+         <link rel=stylesheet href=/css/app.css><link rel=stylesheet href='https://x.test/y.css'>\n\
+         <link rel=stylesheet media=print href=css/print.css>\n\
+         <style>\n.btn { top: 1px }</style><style media=print>.btn { top: 2px }</style></head>\n\
+         <body><main style='--accent: navy'>\n<a class=btn>x<b>y</b></a></main></body></html>",
+    );
+    let ask = |select: &str, property: &str| {
+        let args = format!(
+            "explain --html site/page.html --select {select} --media screen --format json --property {property}"
+        );
+        let v: serde_json::Value = serde_json::from_str(&d.ok(&args)).unwrap();
+        v
+    };
+    let v = ask(".btn", "background-color");
+    assert_eq!(v["value"]["text"], "navy");
+    assert_eq!(
+        v["value"]["variables"][0]["from"]["source"],
+        "site/page.html:7"
+    );
+    assert_eq!(v["importsNotLoaded"], 1);
+    let v = ask("b", "color");
+    assert_eq!(v["value"]["kind"], "inherited");
+    assert_eq!(v["value"]["from"]["source"], "site/css/base.css:2");
+    let v = ask(".btn", "top");
+    assert_eq!(v["candidates"][0]["source"], "site/page.html:6");
+    assert_eq!(v["candidates"][1]["role"], "cannot apply");
+    let v = ask(".btn", "order");
+    assert_eq!(v["candidates"][0]["source"], "site/css/more.css:1");
+    assert_eq!(ask("b", "--text")["value"]["text"], "#222");
+    // Named files replace those of the page.
+    let text =
+        d.ok("explain --html site/page.html --select .btn --css site/css/more.css --property top");
+    assert!(
+        text.contains("the browser's default for `a.btn` counts"),
+        "{text}"
+    );
+    assert_eq!(d.code("explain --property color"), 2);
 }

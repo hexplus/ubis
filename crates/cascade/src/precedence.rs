@@ -14,6 +14,8 @@ pub enum Layer {
     /// The layer's position cannot be known statically (for example it is
     /// first named inside `@media`). The number only identifies the layer.
     Unordered(u32),
+    /// Not in a rule, but in the `style` attribute of the element.
+    Attached,
 }
 
 /// Where a rule stands with respect to `@scope`.
@@ -42,6 +44,7 @@ pub struct Precedence {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Criterion {
     Importance,
+    Attached,
     Layer,
     Specificity,
     Proximity,
@@ -52,6 +55,7 @@ impl Criterion {
     pub fn as_str(self) -> &'static str {
         match self {
             Criterion::Importance => "importance",
+            Criterion::Attached => "being in a rule and not in the `style` attribute",
             Criterion::Layer => "layer order",
             Criterion::Specificity => "specificity",
             Criterion::Proximity => "`@scope`, which comes before source order",
@@ -65,11 +69,16 @@ pub fn compare(a: &Precedence, b: &Precedence) -> Option<(Ordering, Criterion)> 
     if a.important != b.important {
         return Some((a.important.cmp(&b.important), Criterion::Importance));
     }
+    // Also over layers, and also if both are important.
+    if (a.layer == Layer::Attached) != (b.layer == Layer::Attached) {
+        let o = (a.layer == Layer::Attached).cmp(&(b.layer == Layer::Attached));
+        return Some((o, Criterion::Attached));
+    }
     if a.layer != b.layer {
         let rank = |l: Layer| match l {
             Layer::Unlayered => Some(u32::MAX),
             Layer::Ranked(n) => Some(n),
-            Layer::Unordered(_) => None,
+            Layer::Unordered(_) | Layer::Attached => None,
         };
         let mut o = match (a.layer, b.layer) {
             // Unlayered styles come last whatever the layer order is.

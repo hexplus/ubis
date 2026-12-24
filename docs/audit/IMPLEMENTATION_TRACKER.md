@@ -21,7 +21,7 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 | [U2](#u2-classes-without-effect) | P0 | Classes without effect | U1 | VERIFIED |
 | [U3](#u3-validation-beyond-declarations) | P0 | Validation beyond declarations | C2 | VERIFIED |
 | [X1](#x1-corrections) | P0 | `ubis fix` | U1 | VERIFIED |
-| [P1](#p1-explain-any-page) | P1 | `explain` for any page | | NOT_STARTED |
+| [P1](#p1-explain-any-page) | P1 | `explain` for any page | | VERIFIED |
 | [I1](#i1-only-new-findings) | P1 | Only new findings fail in CI | U1 | NOT_STARTED |
 | [T1](#t1-source-maps) | P1 | Source maps as input | U1 | NOT_STARTED |
 | [T2](#t2-tailwind-and-bootstrap) | P1 | Tailwind and Bootstrap | U2 | IN_PROGRESS |
@@ -93,9 +93,16 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 
 - **Description:** Take the stylesheets from the page, resolve custom properties, and say what is inherited.
 - **Accepted when:** answers agree with browsers on random pages.
-- **Source:** `crates/analysis/src/explain.rs`
-- **Tests, evidence:** none yet.
-- **Remaining:** everything.
+- **Source:** `crates/analysis/src/value.rs`, `explain.rs`, `page.rs`; `crates/project/src/page.rs`;
+  `tools/gen-inheritance.mjs`, which asks browsers what is inherited and what their own styles set
+- **Tests:** `tests/browser/value.test.mjs`; `explaining_a_page_with_its_own_styles` in `crates/cli/tests/cli.rs`; the
+  tests in `value.rs`
+- **Evidence:** 45 random pages in each run, with linked, imported and embedded stylesheets, layers, `style` attributes
+  and custom properties: about 1,440 values, compared in three engines, with sixteen seeds. No answer was wrong. About one
+  in ten stays open. The comparison found two mistakes on the way: a missing custom property inside of another one
+  is not inherited, and the initial value is not the browser's default.
+- **Remaining:** Pages that a framework builds have to be saved as HTML first. `@property`, `revert` and `attr()` are not
+  followed. Recipes have no value yet.
 
 ## I1: Only new findings
 

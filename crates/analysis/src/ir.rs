@@ -2,6 +2,7 @@
 
 use crate::imports::{Import, Linked};
 use crate::matching::{doubts, valid};
+use crate::page::Page;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use ubis_cascade::Tri;
@@ -11,7 +12,7 @@ use ubis_cascade::selector::{Complex, Exclusive, Simple, Witness, intersect_give
 use ubis_syntax::selector::{parse_list, parse_scoped, scope_prelude};
 use ubis_syntax::{
     Environment, Item, Sheet, Span, evaluate, evaluate_container, evaluate_supports, normalize,
-    parse_condition,
+    parse, parse_condition,
 };
 
 #[derive(Clone, Debug)]
@@ -37,6 +38,8 @@ pub struct Rule {
     pub block: u32,
     /// The file has a default `@namespace`: elements of others do not match.
     pub namespace: Option<Namespace>,
+    /// Not a rule, but the `style` attribute of this element of a page.
+    pub element: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,6 +101,8 @@ pub struct Ir {
     pub modern: bool,
     /// Some custom properties have a syntax, and do not take every value.
     pub registered: bool,
+    /// Elements of a page with a `style` attribute that cannot be read.
+    pub unclear: Vec<usize>,
 }
 
 /// `sheets` are taken in order, as if concatenated.
@@ -429,6 +434,7 @@ impl Builder<'_> {
                         scopes: ctx.scopes.clone(),
                         block: ctx.block,
                         namespace: self.namespace,
+                        element: None,
                     };
                     let selectors = rule.selectors.clone();
                     let i = self.push_rule(rule, ctx.layer);
@@ -753,6 +759,66 @@ impl Ir {
         &self.rules[d.rule]
     }
 
+    /// Adds what is in the `style` attributes of a page.
+    pub fn attach(&mut self, page: &Page) {
+        for (n, node) in page.nodes.iter().enumerate() {
+            let e = &node.element;
+            let Some((name, value)) = e.attrs.iter().find(|a| a.0.eq_ignore_ascii_case("style"))
+            else {
+                continue;
+            };
+            let text = format!("*{{{value}}}");
+            let sheet = parse(&text);
+            let inside = match &sheet.items[..] {
+                [Item::Style(r)] if !value.contains(['{', '}']) => &r.items[..],
+                _ => &[],
+            };
+            // Browsers skip what they cannot read.
+            let plain = |i: &Item| matches!(i, Item::Declaration(_) | Item::Invalid(_));
+            let closed = sheet.unclosed.is_empty() && !value.contains(['{', '}']);
+            if e.unclear.contains(name) || !closed || !inside.iter().all(plain) {
+                self.unclear.push(n);
+                continue;
+            }
+            let rule = self.rules.len();
+            self.rules.push(Rule {
+                source: usize::MAX,
+                text: "style attribute".into(),
+                span: Span::default(),
+                selectors: Some(vec![Complex::simple(vec![Simple::Universal])]),
+                invalid: false,
+                conditions: Vec::new(),
+                holds: Tri::Yes,
+                layer: Layer::Attached,
+                scopes: Vec::new(),
+                block: u32::MAX,
+                namespace: None,
+                element: Some(n),
+            });
+            for item in inside {
+                let Item::Declaration(d) = item else { continue };
+                self.decls.push(Decl {
+                    rule,
+                    name: d.name.clone(),
+                    value: normalize(d.value.of(&text)),
+                    important: d.important,
+                    span: Span::default(),
+                    order: self.decls.len() as u32,
+                    vars: var_refs(&sheet.tokens[d.value_tokens.clone()]),
+                });
+                if d.name.ends_with("writing-mode") {
+                    // Then the sides of a container may be others.
+                    let sides = |r: &&mut Rule| {
+                        let mut c = r.conditions.iter();
+                        c.any(|c| c.text.contains("inline-size") || c.text.contains("block-size"))
+                    };
+                    let asking = self.rules.iter_mut().filter(sides);
+                    asking.for_each(|r| r.holds = Tri::Unknown);
+                }
+            }
+        }
+    }
+
     pub fn precedence(&self, d: &Decl, selector: &Complex) -> Precedence {
         let r = self.rule_of(d);
         Precedence {
@@ -927,6 +993,7 @@ mod tests {
                 Layer::Unlayered => "-".to_string(),
                 Layer::Ranked(n) => n.to_string(),
                 Layer::Unordered(_) => "?".to_string(),
+                Layer::Attached => "!".to_string(),
             };
             format!("{} {layer} {}", d.value, r.holds.as_str())
         };

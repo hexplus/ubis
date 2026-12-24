@@ -17,7 +17,7 @@
 | Ignoring findings, severity for a project, SARIF | Yes |
 | Conflict analysis between composed recipes | Yes |
 | `init`, `check`, `fix`, `compile`, `watch`, `analyze`, `optimize` | Yes |
-| `explain`, for recipes, any CSS, and elements of an HTML file | Yes; compared with browsers on random pages |
+| `explain`, for recipes, any CSS, and elements of an HTML file with its own stylesheets | Yes; the winner and the value are compared with browsers on random pages |
 | Rewrites OPT001 to OPT003 with verification | Yes |
 | Vite plugin: hot updates, overlay, build errors, `vite build --watch` | Yes; not published |
 | Language server, `ubis lsp`, and a VS Code extension | Yes; not published. See [editors](editors.md) |

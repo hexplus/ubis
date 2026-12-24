@@ -86,12 +86,14 @@ Run `ubis check` after every change to styles or markup. It checks the styles, a
 ```sh
 ubis explain --recipe button --variant tone=danger --property color
 ubis explain --css app.css --class btn --property color
-ubis explain --css app.css --html page.html --select "#save" --property color --state hover --media "width: 800px"
+ubis explain --html page.html --select "#save" --property color --state hover --media "width: 800px"
 ```
 
 - The first is for a recipe, the others for any CSS. An HTML file leaves the least open. It is the page as the browser shows it in its developer tools, with all end tags; the selector has to match one element.
 - Without a file: `--exact` if the element has no other classes and attributes (`--tag`, `--attr name=value`), and `--parent "div.card"` for each element around it, nearest first, up to `html`.
 - The situation, for all of them: `--state hover` (or `none`), `--media "width: 800px"` (or `"prefers-color-scheme: dark"`, `print`), `--container "width: 400px"` (or `none`), `--supports all` (or `"not display: grid"`). With `--html`, also the state of another element: `--state "#menu:checked"`.
+- `value` in JSON is the value with `var()` replaced, and from which element it is inherited.
+- With `--html`, the page's own `<link>` and `<style>` count, or the files in `--css` if you name some.
 - In JSON, `answer` is `wins`, `unset`, `depends` or `undecided`. The last two mean that something is open: describe more of the situation, and do not guess.
 
 ## Other commands

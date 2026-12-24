@@ -22,8 +22,10 @@ styles in one tree: importance, layer, specificity, scoping proximity, order.
   otherwise there is no winner. A scope in a scope has its roots among the elements of the outer one,
   and only the distance to the inner root counts.
 
-Not considered at all: other stylesheets, inline styles, scripts, user styles, shadow
-trees, animations, transitions, and inheritance.
+- `style` attributes, in `explain` only: they beat every rule of the same importance, whatever its layer.
+
+Not considered at all: other stylesheets, scripts, user styles, shadow trees, animations and transitions.
+Inheritance and custom properties are followed by `explain`, see [the value](explain.md#the-value).
 
 ## Selectors: can one element match both?
 

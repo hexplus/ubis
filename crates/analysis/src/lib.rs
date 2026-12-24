@@ -9,6 +9,7 @@ pub mod diagnostic;
 pub mod effects;
 pub mod explain;
 pub mod imports;
+mod inherit_data;
 pub mod ir;
 mod matching;
 pub mod page;
@@ -16,6 +17,7 @@ mod states;
 pub mod suppress;
 pub mod validity;
 mod validity_data;
+pub mod value;
 
 pub use diagnostic::{Confidence, Diagnostic, Edit, Fix, Label, Severity, Source};
 pub use suppress::Severities;

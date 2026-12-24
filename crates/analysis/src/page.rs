@@ -20,12 +20,30 @@ pub struct Page {
     pub(crate) subject: usize,
     /// The language, where no `lang` says it.
     pub(crate) language: Option<String>,
+    /// A document without a doctype, for which browsers have other styles.
+    pub(crate) quirks: bool,
+    /// The stylesheets it loads, in order.
+    pub sheets: Vec<PageSheet>,
+    /// What addresses are relative to, if a `<base>` says that.
+    pub base: Option<String>,
+}
+
+/// A `<style>`, or a `<link>` to a stylesheet.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PageSheet {
+    /// `None` for a `<style>`.
+    pub href: Option<String>,
+    /// What is in the `<style>`, after as many empty lines as there are above.
+    pub text: String,
+    pub media: String,
 }
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Node {
     /// Its own `parents` are not used.
     pub element: Element,
+    /// The line in the document, or 0.
+    pub line: usize,
     /// Of the outermost element: `None`. What is above that is open, unless it
     /// is `html`.
     pub parent: Option<usize>,
@@ -64,6 +82,9 @@ impl From<&Element> for Page {
             nodes,
             subject,
             language: None,
+            quirks: false,
+            sheets: Vec::new(),
+            base: None,
         }
     }
 }
@@ -77,6 +98,11 @@ impl Page {
             src: &html,
             nodes: Vec::new(),
             open: Vec::new(),
+            lines: LineIndex::new(&html),
+            doctype: false,
+            sheets: Vec::new(),
+            base: None,
+            title: None,
         };
         match reader.run() {
             Ok(()) => {
@@ -84,7 +110,11 @@ impl Page {
                     nodes: reader.nodes,
                     subject: 0,
                     language: None,
+                    quirks: false,
+                    sheets: reader.sheets,
+                    base: reader.base,
                 };
+                page.quirks = page.whole() && !reader.doctype;
                 directions(&mut page);
                 Ok(page)
             }
@@ -138,6 +168,11 @@ impl Page {
             .map_err(|e| format!("`{selector}` cannot be used: {}", e.message))?;
         let hit = |i: &usize| list.iter().any(|s| matches(s, self, *i) == Tri::Yes);
         Ok((0..self.nodes.len()).filter(hit).collect())
+    }
+
+    /// The line of an element in the document it was read from, or 0.
+    pub fn line(&self, element: usize) -> usize {
+        self.nodes[element].line
     }
 
     /// Something that is known about the asked element.
@@ -278,6 +313,12 @@ struct Reader<'a> {
     src: &'a str,
     nodes: Vec<Node>,
     open: Vec<Open>,
+    lines: LineIndex,
+    doctype: bool,
+    sheets: Vec<PageSheet>,
+    base: Option<String>,
+    /// Of the stylesheets that are used if several sets have one.
+    title: Option<String>,
 }
 
 type Failed<T> = Result<T, (usize, String)>;
@@ -313,6 +354,10 @@ impl Reader<'_> {
                 i += 4 + end.ok_or((i, "this comment does not end".to_string()))?;
             } else if rest.len() > 9 && rest.as_bytes()[..9].eq_ignore_ascii_case(b"<!doctype") {
                 let end = rest.find('>').filter(|_| self.nodes.is_empty());
+                self.doctype = rest[9..]
+                    .trim_ascii_start()
+                    .get(..5)
+                    .is_some_and(|n| n.eq_ignore_ascii_case("html>"));
                 i += 1 + end.ok_or((i, "a doctype belongs at the beginning".to_string()))?;
             } else if after == b'!' || after == b'?' {
                 return Err((i, "expected a tag".into()));
@@ -477,6 +522,9 @@ impl Reader<'_> {
             let p = *p;
             self.add(Some(p), "head", Vec::new(), at)?;
         }
+        if !dropped && among("link style base", &tag.name) {
+            self.sheet(&tag);
+        }
         let node = if dropped {
             None
         } else {
@@ -523,6 +571,56 @@ impl Reader<'_> {
         Ok(tag.end)
     }
 
+    /// A stylesheet, or what its address is relative to.
+    fn sheet(&mut self, tag: &Tag) {
+        let get = |name: &str| {
+            let found = tag.attrs.iter().find(|a| a.0 == name)?;
+            // With something in it that is not understood, no file has it.
+            Some(found.1.clone().unwrap_or_else(|| "?".into()))
+        };
+        if tag.name == "base" {
+            if self.base.is_none() {
+                self.base = get("href");
+            }
+            return;
+        }
+        let kind = get("type").unwrap_or_default();
+        if !kind.is_empty() && !kind.eq_ignore_ascii_case("text/css") {
+            return;
+        }
+        let mut sheet = PageSheet {
+            href: None,
+            text: String::new(),
+            media: get("media").unwrap_or_default(),
+        };
+        if tag.name == "link" {
+            let rel = get("rel").unwrap_or_default().to_ascii_lowercase();
+            let href = get("href").unwrap_or_default();
+            if !among(&rel, "stylesheet")
+                || among(&rel, "alternate")
+                || get("disabled").is_some()
+                || href.is_empty()
+            {
+                return;
+            }
+            sheet.href = Some(href);
+        } else {
+            let rest = &self.src[tag.end..];
+            let lower = rest.to_ascii_lowercase();
+            let text = &rest[..lower.find("</style").unwrap_or(rest.len())];
+            let above = self.lines.locate(self.src, tag.end).0 - 1;
+            sheet.text = "\n".repeat(above) + text;
+        }
+        let title = get("title").filter(|t| !t.is_empty());
+        if let Some(title) = title {
+            // Of several sets of styles, a page has the first.
+            if *self.title.get_or_insert(title.clone()) != title {
+                return;
+            }
+        }
+        self.sheets.push(sheet);
+    }
+
     fn add(
         &mut self,
         parent: Option<usize>,
@@ -552,6 +650,7 @@ impl Reader<'_> {
         let i = self.nodes.len();
         self.nodes.push(Node {
             element,
+            line: self.lines.locate(self.src, at).0,
             parent,
             children: Vec::new(),
             complete: true,
@@ -847,6 +946,28 @@ mod tests {
         assert_eq!(attrs[..3], ["class= a  b", "id=x", "data-a=<'&"]);
         assert_eq!(attrs[3..], ["href=/?a&b=1", "title=", "hidden="]);
         assert_eq!(e.unclear, ["title"]);
+    }
+
+    #[test]
+    fn stylesheets() {
+        let html = "<html><head><link rel='Stylesheet' href='a.css?x&amp;y'>\n\
+             <link rel='alternate stylesheet' title=x href=b.css><link rel=icon href=c>\n\
+             <style media=print>p{}</style><link rel=stylesheet title=m href=d.css>\
+             <style type='text/less'>x</style><link rel=stylesheet title=n href=e.css></head>\
+             <body><template><style>i{}</style></template><style>b{}</style></body></html>";
+        let p = Page::read(html).unwrap();
+        let all: Vec<_> = p
+            .sheets
+            .iter()
+            .map(|s| (s.href.as_deref().unwrap_or(&s.text), &*s.media))
+            .collect();
+        let want = [
+            ("a.css?x&y", ""),
+            ("\n\np{}", "print"),
+            ("d.css", ""),
+            ("\n\nb{}", ""),
+        ];
+        assert_eq!(all, want);
     }
 
     #[test]
