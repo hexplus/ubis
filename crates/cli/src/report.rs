@@ -114,7 +114,7 @@ fn sarif(d: &[Diagnostic], sources: &[Source]) -> Value {
         .iter()
         .map(|d| {
             let mut text = d.message.clone();
-            for n in d.said() {
+            for n in &d.notes {
                 text += &format!("\n{n}");
             }
             if let Some(h) = &d.help {
@@ -133,7 +133,11 @@ fn sarif(d: &[Diagnostic], sources: &[Source]) -> Value {
             if let Some(i) = CODES.iter().position(|c| c.id == d.code) {
                 v["ruleIndex"] = json!(i);
             }
-            let mut related: Vec<_> = d.labels[1..].iter().map(&mut place).collect();
+            let mut related: Vec<_> = d.labels[1..]
+                .iter()
+                .chain(&d.more)
+                .map(&mut place)
+                .collect();
             // Services show a finding in the files of the repository, where
             // generated ones are not.
             if let Some(o) = &d.labels[0].origin {

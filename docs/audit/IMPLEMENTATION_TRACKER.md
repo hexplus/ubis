@@ -24,7 +24,7 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 | [P1](#p1-explain-any-page) | P1 | `explain` for any page | | VERIFIED |
 | [I1](#i1-only-new-findings) | P1 | Only new findings fail in CI | U1 | VERIFIED |
 | [T1](#t1-source-maps) | P1 | Source maps as input | U1 | VERIFIED |
-| [T2](#t2-tailwind-and-bootstrap) | P1 | Tailwind and Bootstrap | U2 | IN_PROGRESS |
+| [T2](#t2-tailwind-and-bootstrap) | P1 | Tailwind and Bootstrap | U2 | VERIFIED |
 | [T3](#t3-css-modules) | P1 | CSS Modules | U1 | NOT_STARTED |
 | [D1](#d1-editors) | P1 | Editors: ordinary CSS, references, renaming | U1, X1 | NOT_STARTED |
 | [S1](#s1-class-expressions-in-check) | P1 | Class expressions in `check` | | VERIFIED |
@@ -134,11 +134,14 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 
 - **Description:** Markup with their classes, judged by the CSS they produce.
 - **Accepted when:** tests with the published packages find conflicts and leave responsive and state variants alone.
-- **Source:** `crates/analysis/src/effects.rs`
-- **Tests:** none in the repository yet.
-- **Evidence:** By hand with Tailwind 3 and 4: `p-4 p-8`, `hover:p-2 hover:p-3` and `flex grid` are reported,
-  `p-4 md:p-8`, `px-2 p-4` and `hidden md:flex` are not.
-- **Remaining:** Automated tests.
+- **Source:** `crates/analysis/src/effects.rs`, `crates/project/src/site.rs`
+- **Tests:** `tests/browser/utilities.test.mjs`; `every_place_of_a_class_without_effect` in `crates/cli/tests/cli.rs`
+- **Evidence:** The CSS is made by the published Tailwind 4 and 3, and taken from Bootstrap 5, also minified. In each run,
+  130 to 190 classes were reported on random elements, with six seeds. None changed a computed style when it was taken
+  away, in three engines, at four widths, in light and dark, and with `:hover` and `:focus` on. Pairs that people write on
+  purpose, such as `p-4 md:p-8`, `px-2 p-4`, `hidden md:flex` and `btn btn-primary`, are not reported.
+- **Remaining:** Classes that style children through nested selectors, such as `space-x-2` of Tailwind 4, are left alone.
+  How many useless classes are missed is not measured. Plugins of Tailwind were not tried.
 
 ## T3: CSS Modules
 

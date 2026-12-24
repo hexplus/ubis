@@ -40,6 +40,8 @@ pub struct Label {
     pub source: usize,
     pub span: Span,
     pub text: String,
+    /// Another place of the same mistake; see [`Diagnostic::also`].
+    pub again: bool,
     /// Where a compiler took it from, if a source map says so.
     pub origin: Option<Origin>,
 }
@@ -71,10 +73,8 @@ pub struct Diagnostic {
     pub message: String,
     /// The first label is the primary location.
     pub labels: Vec<Label>,
-    /// The same mistake in more places than are shown. Then every label is
-    /// such a place too; see [`Diagnostic::also`].
+    /// The same mistake in more places than are shown.
     pub more: Vec<Label>,
-    pub grouped: bool,
     pub notes: Vec<String>,
     pub help: Option<String>,
     /// A name at the first label, and what was probably meant.
@@ -100,10 +100,10 @@ impl Diagnostic {
                 source,
                 span,
                 text: String::new(),
+                again: false,
                 origin: None,
             }],
             more: Vec::new(),
-            grouped: false,
             notes: Vec::new(),
             help: None,
             typo: None,
@@ -121,6 +121,7 @@ impl Diagnostic {
             source,
             span,
             text: text.into(),
+            again: false,
             origin: None,
         });
         self
@@ -128,8 +129,7 @@ impl Diagnostic {
 
     /// Another place of the same mistake. Three are shown, and the rest counted.
     pub fn also(&mut self, source: usize, span: Span, text: &str) {
-        self.grouped = true;
-        let list = if self.labels.len() < 3 {
+        let list = if self.places().count() < 3 {
             &mut self.labels
         } else {
             &mut self.more
@@ -138,6 +138,7 @@ impl Diagnostic {
             source,
             span,
             text: text.into(),
+            again: true,
             origin: None,
         });
     }
@@ -145,26 +146,26 @@ impl Diagnostic {
     /// Where the mistake is: one place, or all of them.
     pub fn places(&self) -> impl Iterator<Item = &Label> {
         let rest = self.labels[1..].iter().chain(&self.more);
-        self.labels[..1].iter().chain(rest.filter(|_| self.grouped))
+        self.labels[..1].iter().chain(rest.filter(|l| l.again))
     }
 
     /// Leaves out places. `false` if none is left.
     pub fn keep(&mut self, wanted: &mut dyn FnMut(&Label) -> bool) -> bool {
-        if !self.grouped {
-            return wanted(&self.labels[0]);
-        }
-        let text = self.labels[1].text.clone();
-        let all = std::mem::take(&mut self.labels).into_iter();
-        let mut rest: Vec<Label> = all.chain(std::mem::take(&mut self.more)).collect();
-        rest.retain(|l| wanted(l));
-        let mut rest = rest.into_iter();
-        let Some(mut head) = rest.next() else {
+        let list = std::mem::take(&mut self.labels).into_iter();
+        let list = list.chain(std::mem::take(&mut self.more)).enumerate();
+        // What explains it, such as the declaration that wins, holds for all.
+        let (places, about): (Vec<_>, Vec<_>) = list.partition(|(i, l)| *i == 0 || l.again);
+        let mut places = places.into_iter().map(|p| p.1).filter(|l| wanted(l));
+        let Some(mut head) = places.next() else {
             return false;
         };
+        let rest: Vec<Label> = places.collect();
         head.text.clear();
+        head.again = false;
         self.labels.push(head);
-        self.grouped = false;
-        rest.for_each(|l| self.also(l.source, l.span, &text));
+        self.labels.extend(about.into_iter().map(|a| a.1));
+        rest.iter()
+            .for_each(|l| self.also(l.source, l.span, &l.text));
         true
     }
 
@@ -283,7 +284,7 @@ impl Diagnostic {
                 Confidence::Possible => "possible",
             },
             "message": self.message,
-            "locations": self.labels.iter().map(|l| {
+            "locations": self.labels.iter().chain(&self.more).map(|l| {
                 let s = &sources[l.source];
                 let (line, column) = locate(&s.text, l.span.start);
                 json!({
@@ -292,7 +293,7 @@ impl Diagnostic {
                     "origin": l.origin.as_ref().map(Origin::to_json),
                 })
             }).collect::<Vec<_>>(),
-            "notes": self.said(),
+            "notes": self.notes,
             "help": self.help,
             "fix": self.correction(sources).map(|f| json!({
                 "kind": if f.safe { "safe" } else { "suggested" },

@@ -1440,3 +1440,40 @@ fn findings_in_generated_css_name_the_source() {
     );
     assert!(!d.ok("check dist/a.css").contains("from"));
 }
+
+#[test]
+fn every_place_of_a_class_without_effect() {
+    let d = Dir::new("places");
+    d.write("a.css", ".p-4 { top: 1px }\n.p-8 { top: 2px }");
+    let line = "<p class='p-4 p-8'></p>\n";
+    d.write("p.html", &line.repeat(6));
+    let text = d.ok("check");
+    // What wins is said once, and is not one of the places.
+    assert_eq!(text.matches("here too").count(), 2, "{text}");
+    assert!(text.contains("(this wins)") && text.contains("and in 3 more places"));
+    let read = |args: &str| -> serde_json::Value { serde_json::from_str(&d.ok(args)).unwrap() };
+    let v = read("check --format json");
+    let list = v["diagnostics"][0]["locations"].as_array().unwrap();
+    let lines = |file: &str| -> Vec<u64> {
+        let all = list.iter().filter(|l| l["file"] == file);
+        all.map(|l| l["line"].as_u64().unwrap()).collect()
+    };
+    assert_eq!(lines("p.html"), [1, 2, 3, 4, 5, 6]);
+    assert_eq!(lines("a.css"), [2, 1]);
+
+    d.ok("check --baseline b.json --update-baseline");
+    let known: serde_json::Value = serde_json::from_str(&d.read("b.json")).unwrap();
+    assert_eq!(known["findings"][0]["count"], 6);
+    // One of them is ignored, and the others stay, with what wins.
+    let ignored = format!("<!-- ubis-ignore UB5001: a test -->\n{}", line.repeat(2));
+    d.write("p.html", &ignored);
+    let text = d.ok("check");
+    assert!(
+        text.contains("p.html:3:") && text.contains("(this wins)"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("here too") && text.contains("1 ignored"),
+        "{text}"
+    );
+}

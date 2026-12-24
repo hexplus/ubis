@@ -289,11 +289,7 @@ fn key(d: &Diagnostic, site: &Site) -> Key {
 
 /// In how many places something is found.
 fn count(d: &Diagnostic) -> usize {
-    if d.grouped {
-        d.labels.len() + d.more.len()
-    } else {
-        1
-    }
+    d.places().count()
 }
 
 fn places(site: &Site) -> HashMap<Key, usize> {

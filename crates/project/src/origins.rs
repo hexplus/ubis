@@ -70,10 +70,11 @@ impl<'a> Origins<'a> {
         l.origin = self.of(l.source, l.span.start);
     }
 
-    /// Adds them to what is shown of the findings.
+    /// Adds them to the findings.
     pub fn add(&mut self, found: &mut [Diagnostic]) {
         for d in found {
-            d.labels.iter_mut().for_each(|l| self.label(l));
+            let all = d.labels.iter_mut().chain(&mut d.more);
+            all.for_each(|l| self.label(l));
         }
     }
 }
