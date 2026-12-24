@@ -2,6 +2,7 @@
 //! the classes in its markup. Nothing here needs a configuration or a recipe.
 
 use crate::discover::Found;
+use crate::modules::{self, ENDING};
 use crate::{Config, Settings, files};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
@@ -94,7 +95,7 @@ pub(crate) fn check_with(mut found: Found, config: &Config, texts: &Texts) -> Re
         files::imported_or(from, url, texts)
     });
     linked.only_imported(&|_| true);
-    let report = analyze_linked(&linked, &config.severity);
+    let report = analyze_linked(&linked, &config.severity, modules::composed(&linked));
     site.ignored += report.ignored;
     site.diagnostics = report.diagnostics;
     let tools = Tools::new(&linked, &markup, &extended, texts);
@@ -114,6 +115,7 @@ pub(crate) fn check_with(mut found: Found, config: &Config, texts: &Texts) -> Re
         syntax(first + i, &sheet, &mut found);
         validity::check(first + i, &text, &sheet, &[], &mut found);
     }
+    modules::used(&linked, &markup, first, &mut found);
     let irs = build_each(&linked);
     let styles = Styles::new(&linked, &irs, &parts);
     let toggled = toggled(&markup);
@@ -245,7 +247,7 @@ impl<'a> Styles<'a> {
             let path = &linked.sources[root].path;
             if parts.contains(&root) {
                 out.own.entry(path).or_default().push(i);
-            } else if !path.ends_with(".module.css") {
+            } else if !path.ends_with(ENDING) {
                 // The classes of CSS Modules have other names in a page.
                 let e = &out.effects[i];
                 if e.has_patterns() {
@@ -359,7 +361,7 @@ impl Tools {
         let word = text.trim_matches(|c: char| !c.is_alphanumeric());
         // `:global(.a)` with or without its contents.
         let word = word.split('(').next().unwrap_or(word);
-        let component = !file.path.ends_with(".css") || file.path.ends_with(".module.css");
+        let component = !file.path.ends_with(".css") || file.path.ends_with(ENDING);
         match d.code {
             "UB0008" => AT_RULES.contains(&word),
             "UB0005" => FUNCTIONS.contains(&word) || text.starts_with("--"),

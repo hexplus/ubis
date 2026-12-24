@@ -76,6 +76,7 @@ At-rules and names that only another tool understands, such as `@apply`, `:globa
 | Names, values, conditions and at-rules that browsers discard | [UB0001 to UB0014](diagnostics.md#all-codes) |
 | Rules that repeat, never match, or use what is not defined | [UB3001 to UB3006](diagnostics.md#all-codes) |
 | Classes that do nothing on an element | [UB5001](diagnostics.md#classes-without-effect-ub5001) |
+| Names that a CSS Module does not have | [UB5002](diagnostics.md#css-modules-ub5002) |
 | Wrong use of recipes | [UB4001 to UB4007](diagnostics.md#markup-ub4001-to-ub4007) |
 
 ## Only what is new

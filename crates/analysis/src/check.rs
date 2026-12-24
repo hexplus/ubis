@@ -35,14 +35,16 @@ const MAX_COMPARISONS: usize = 400_000;
 
 /// These files alone, without what they import.
 pub fn analyze(sources: &[Source]) -> Report {
-    analyze_linked(&link(sources.to_vec(), &|_, _| None), &Severities::new())
+    let linked = link(sources.to_vec(), &|_, _| None);
+    analyze_linked(&linked, &Severities::new(), Vec::new())
 }
 
-/// `levels` are what the project says about findings.
-pub fn analyze_linked(linked: &Linked, levels: &Severities) -> Report {
+/// `levels` are what the project says about findings, and `more` is what others
+/// found in these files, so that comments can ignore it too.
+pub fn analyze_linked(linked: &Linked, levels: &Severities, more: Vec<Diagnostic>) -> Report {
     let (sources, sheets) = (&linked.sources, &linked.sheets);
     let ir = build_imported(linked);
-    let mut diagnostics = Vec::new();
+    let mut diagnostics = more;
     for (i, sheet) in sheets.iter().enumerate() {
         syntax(i, sheet, &mut diagnostics);
         validity::check(i, &sources[i].text, sheet, &[], &mut diagnostics);

@@ -25,7 +25,7 @@ use ubis_compiler::{Artifacts, Compilation, MARKUP, Pruned, compile, relative};
 use ubis_optimizer::optimize;
 use ubis_project::known::Known;
 use ubis_project::origins::Origins;
-use ubis_project::{Config, Settings, discover, files, page, site};
+use ubis_project::{Config, Settings, discover, files, modules, page, site};
 use ubis_syntax::{Environment, LineIndex, Span, parse, selector::parse_list};
 
 type Result<T> = std::result::Result<T, String>;
@@ -632,7 +632,7 @@ fn analyze(paths: &[PathBuf], format: Format, strict: bool) -> Result<bool> {
         return Err("no .css files found".into());
     }
     let levels = Config::load(Path::new(CONFIG))?.severity;
-    let mut r = check::analyze_linked(&linked, &levels);
+    let mut r = check::analyze_linked(&linked, &levels, modules::composed(&linked));
     Origins::new(sources).add(&mut r.diagnostics);
     let order = check::order_dependence(&r.ir);
     let place = |source: usize, span: Span| {

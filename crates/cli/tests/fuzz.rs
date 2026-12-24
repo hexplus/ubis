@@ -295,9 +295,19 @@ fn check_all(src: &str) {
         path: "y.css".into(),
         text: ".a{top:0} .b{top:1px} .btn{top:2px;color:red}".into(),
     };
+    let user = Source {
+        path: "y.jsx".into(),
+        text: "import s from './x.module.css';\ns.a; s['é']; s.nowhere;".into(),
+    };
+    let head = Source {
+        path: "z.jsx".into(),
+        text: format!("import s from './x.module.css';\n{src}"),
+    };
+    let mut markup: Vec<Source> = ["x.html", "x.vue", "x.svelte", "x.tsx"].map(source).into();
+    markup.extend([user, head]);
     let found = Found {
-        css: vec![source("x.css"), ours],
-        markup: ["x.html", "x.vue", "x.svelte", "x.tsx"].map(source).into(),
+        css: vec![source("x.css"), source("x.module.css"), ours],
+        markup,
         ..Found::default()
     };
     let all = &mut |_: &_, _: &_, _: &_| Choice::Take;

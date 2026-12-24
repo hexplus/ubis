@@ -212,6 +212,7 @@ pub const CODES: &[Code] = &[
         Warning,
         "A class that does nothing on an element, because its other classes set the same properties and win",
     ),
+    code("UB5002", Warning, "A name that a CSS Module does not have"),
 ];
 
 pub fn find(id: &str) -> Option<&'static Code> {

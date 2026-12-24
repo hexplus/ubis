@@ -108,6 +108,7 @@ What stops the compiler cannot be ignored: these are the errors in `.ubis.css` f
 | UB4006 | warning | Legacy attribute that has no effect |
 | UB4007 | warning | With `split`, one element has classes from two files that set the same property |
 | UB5001 | warning / info | A class that [does nothing on an element](#classes-without-effect-ub5001). A note if more than the order in the stylesheet decides |
+| UB5002 | warning | A name that a [CSS Module](#css-modules-ub5002) does not have |
 
 Ordinary overrides, such as base and hover, are not reported.
 
@@ -196,6 +197,28 @@ Each stylesheet is judged alone, because Ubis does not know which ones a page lo
   script: a moment later it may matter;
 - a function such as `twMerge` or `cn` joins the classes, or the element is a component;
 - a template language decides which classes are there.
+
+## CSS Modules (UB5002)
+
+`ubis check .` compares the names that scripts take from a `.module.css` file with those that it has:
+
+```text
+warning[UB5002] (possible): `styles.titel`: `src/card.module.css` has no class `titel`
+  --> src/Card.jsx:3:49  export const Card = () => <h2 className={styles.titel}>Hello</h2>;
+  --> src/card.module.css:1:2  .title { font-size: 2rem }  (this one is there)
+  help: did you mean `title`?
+```
+
+It follows `import styles from`, `import * as styles from` and `import { title } from`, with a relative address or a short
+name for a directory if only one file ends like that. It reads `styles.title`, `styles?.title` and `styles["title"]`, and
+`composes` in stylesheets.
+
+A name counts as there if it is a class, an ID, an animation, a `@value` or in `:export`. What is only in `:global(…)` is
+not exported. Nothing is said
+
+- about a file with `@import`, or with a mixin or loop of another tool, because there may be more classes than written;
+- if the name fits in another spelling, such as `cardTitle` for `.card-title`, which tools can be told to allow;
+- about `styles[name]`, `const { title } = styles`, `$style` in Vue, and `.module.scss`.
 
 ## Markup (UB4001 to UB4007)
 

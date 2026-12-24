@@ -325,7 +325,8 @@ pub fn suggest<'a>(d: Diagnostic, name: &str, known: impl Iterator<Item = &'a st
     let start = name.chars().next();
     let best = known.map(|k| (distance(name, k), k.chars().next() != start, k));
     match best.min() {
-        Some((n, _, k)) if n <= 2.max(name.len() / 4) => {
+        // Something has to be the same.
+        Some((n, _, k)) if n <= 2.max(name.len() / 4) && n < name.chars().count() => {
             d.typo(name, k).help(format!("did you mean `{k}`?"))
         }
         _ => d,

@@ -13,6 +13,7 @@
 | Properties, values, units, selectors, conditions and at-rules that no browser accepts | Yes; compared with browsers on random ones, and tried on published stylesheets. Not every mistake is noticed |
 | Checking any [project](checking.md) without configuration | Yes; tried on ten public ones. Classes without effect are compared with browsers on random pages |
 | Useless classes of Tailwind 3 and 4 and Bootstrap 5 | Yes; compared with browsers on random elements, with the published packages |
+| Names of [CSS Modules](diagnostics.md#css-modules-ub5002) in scripts and in `composes` | Yes; compared with postcss-modules on random files. Classes that no script uses are not reported |
 | Checking classes in markup | Yes, with conditions; variables are not followed |
 | [Correcting](corrections.md) what is found | Yes; what is called safe is compared with browsers on random pages |
 | Naming the source of generated CSS, through [source maps](checking.md#what-is-read) | Yes; compared with the real Sass, Less, PostCSS, Lightning CSS and Tailwind on random files |

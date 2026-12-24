@@ -341,7 +341,7 @@ fn listed(t: &Tokens, open: usize, close: usize) -> Vec<(String, String)> {
 }
 
 /// What the statement takes whose `from` is at this place.
-fn statement(t: &Tokens, from: usize) -> Vec<Taken> {
+pub(super) fn statement(t: &Tokens, from: usize) -> Vec<Taken> {
     let unknown = vec![Taken::Unknown];
     let Some(last) = from.checked_sub(1) else {
         return unknown;

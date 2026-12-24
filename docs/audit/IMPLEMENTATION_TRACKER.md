@@ -25,7 +25,7 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 | [I1](#i1-only-new-findings) | P1 | Only new findings fail in CI | U1 | VERIFIED |
 | [T1](#t1-source-maps) | P1 | Source maps as input | U1 | VERIFIED |
 | [T2](#t2-tailwind-and-bootstrap) | P1 | Tailwind and Bootstrap | U2 | VERIFIED |
-| [T3](#t3-css-modules) | P1 | CSS Modules | U1 | NOT_STARTED |
+| [T3](#t3-css-modules) | P1 | CSS Modules | U1 | VERIFIED |
 | [D1](#d1-editors) | P1 | Editors: ordinary CSS, references, renaming | U1, X1 | NOT_STARTED |
 | [S1](#s1-class-expressions-in-check) | P1 | Class expressions in `check` | | VERIFIED |
 | [E1](#e1-sarif) | P1 | SARIF | | VERIFIED |
@@ -147,9 +147,13 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 
 - **Description:** `:global`, `:local`, `composes` and `@value` in ordinary files, and classes used as `styles.name`.
 - **Accepted when:** the output of the real compiler and Ubis agree about which names there are.
-- **Source:** `crates/project/src/site.rs`
-- **Tests, evidence:** none yet. Their syntax is not reported as wrong.
-- **Remaining:** Uses of `styles.name` are not judged.
+- **Source:** `crates/project/src/modules.rs`, `crates/markup/src/values/modules.rs`
+- **Tests:** `tests/browser/modules.test.mjs`; the tests in `modules.rs`; `crates/cli/tests/fuzz.rs`
+- **Evidence:** On about 390 random modules in each run, with five seeds, UB5002 is reported for exactly the names that
+  postcss-modules does not export, about 2,800 of them. Another variable of the same name is left alone. In the documentation of Bluesky, a
+  public project with 11 modules, it finds four names, and a search confirms that no stylesheet has them. In Excalidraw,
+  with two modules, it finds none.
+- **Remaining:** Classes that no script uses, `styles[name]`, destructuring, `$style` in Vue, and `.module.scss`.
 
 ## C1: Slots follow the nearest recipe
 

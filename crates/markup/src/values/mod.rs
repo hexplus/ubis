@@ -16,6 +16,7 @@ mod code;
 mod flow;
 mod lexer;
 mod links;
+mod modules;
 mod roles;
 
 use crate::names::words;
@@ -25,6 +26,7 @@ use code::*;
 use flow::{Changes, Found, Node, name_key, under};
 use lexer::*;
 use links::*;
+pub use modules::Member;
 use roles::*;
 use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
