@@ -22,6 +22,10 @@ try {
     manifests[name] = JSON.parse(readFileSync(join(to, "package.json"), "utf8"));
     assert.equal(manifests[name].name, name);
     assert.equal(manifests[name].private, undefined);
+    // The registry shows these, and paths in the repository lead nowhere there.
+    assert.ok(manifests[name].repository.url);
+    assert.doesNotMatch(readFileSync(join(to, "README.md"), "utf8"), /\]\(\.|not published/i);
+    readFileSync(join(to, "LICENSE"));
     // Leave only what npm would install here.
     const { os, cpu } = manifests[name];
     if ((os && !os.includes(process.platform)) || (cpu && !cpu.includes(process.arch))) rmSync(to, { recursive: true });

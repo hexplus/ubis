@@ -59,8 +59,10 @@ try {
     copyFileSync(from, join(dir, program));
     // Lost when files pass through a workflow's artifacts.
     chmodSync(join(dir, program), 0o755);
-    const { license } = cli;
-    pack(dir, { name, version, description: `The ubis program for ${os} ${arch}`, license, os: [os], cpu, files: [program] });
+    const { license, repository, homepage, bugs } = cli;
+    const description = `The ubis program for ${os} ${arch}`;
+    writeFileSync(join(dir, "README.md"), `# ${name}\n\n${description}. Install [${cli.name}](https://www.npmjs.com/package/${cli.name}), which picks it.\n`);
+    pack(dir, { name, version, description, license, repository, homepage, bugs, os: [os], cpu, files: [program] });
     optionalDependencies[name] = version;
   }
   if (!Object.keys(optionalDependencies).length) throw new Error(`no programs in ${programs}`);

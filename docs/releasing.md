@@ -4,8 +4,9 @@ Nothing has been published yet.
 
 ## Before the first release
 
-- The npm names `ubis-cli`, `ubis-cli-<os>-<arch>` and `vite-plugin-ubis` are placeholders: nobody has
-  checked whether they are free. `tools/pack.mjs` and `packages/cli/index.js` contain them.
+- Nobody has checked whether the npm names `ubis-cli`, `ubis-cli-<os>-<arch>` and `vite-plugin-ubis` are free.
+  `npm view <name>` answers with an error 404 if one is. To choose others, change `packages/`, `tools/` and the
+  documents.
 - Run the [Release workflow](../.github/workflows/release.yml) by hand once. It has never run.
 - The VS Code extension needs a publisher on the Marketplace. `hexplus` in
   `editors/vscode/package.json` is a placeholder.
@@ -18,7 +19,8 @@ Nothing has been published yet.
    the packages on Windows, macOS and Linux, and attaches them to a **draft** release.
 3. Publish the draft.
 4. Download its packages and run `npm publish <file>` for each: the `ubis-cli-<os>-<arch>` ones first,
-   then `ubis-cli`, then `vite-plugin-ubis`.
+   then `ubis-cli`, then `vite-plugin-ubis`. A version cannot be published twice, so try the files first.
+5. Change what the documents say about releases: `README.md`, `llms.txt`, `docs/status.md` and this page.
 
 The workflow does not cover the VS Code extension, which has a version of its own. `npm run package` in
 [editors/vscode](../editors/vscode) makes the file to upload. Publish it after `ubis-cli`, because it
