@@ -2,6 +2,7 @@
 //!
 //! Exit codes: 0 success, 1 findings that fail the command, 2 usage or I/O.
 
+mod doctor;
 mod fix;
 mod impact;
 mod rename;
@@ -88,6 +89,8 @@ enum Command {
     },
     /// Show which declaration wins for a property, and why
     Explain(Box<ExplainArgs>),
+    /// Say what of this project can be read, what cannot, and what would help
+    Doctor(doctor::DoctorArgs),
     /// Language server for editors, on standard input and output
     Lsp,
 }
@@ -262,6 +265,7 @@ fn run(command: Command) -> Result<bool> {
         Command::Check(a) => check_command(&a),
         Command::Fix(a) => fix::run(&a),
         Command::Rename(a) => rename::run(&a),
+        Command::Doctor(a) => doctor::run(&a),
         Command::Impact(a) => impact::run(&a),
         Command::Verify(a) => verify::run(&a),
         Command::Compile(a) => compile_once(&a),

@@ -3,6 +3,7 @@
 
 mod config;
 pub mod discover;
+pub mod doctor;
 pub mod files;
 pub mod fix;
 pub mod impact;

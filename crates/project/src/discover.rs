@@ -150,6 +150,11 @@ fn sort(
     Ok(())
 }
 
+/// Is this directory in a repository?
+pub(crate) fn in_git(dir: &Path) -> bool {
+    git(dir, &["rev-parse", "--git-dir"], "").is_ok()
+}
+
 /// The files that git knows, or would add. `None` without git.
 fn tracked(dir: &Path) -> Option<Vec<PathBuf>> {
     // Nothing that the repository configures may run.

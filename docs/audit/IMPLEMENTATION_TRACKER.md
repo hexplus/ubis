@@ -277,6 +277,7 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
   answer of `ubis impact`, or the answer says that something is not known, which is the case for about one in 40. The
   first runs found that an animation can set what is inherited. An answer takes 0.1 s in VitePress and 0.8 to 1.8 s in
   AdminLTE.
+  `ubis doctor` was tried on four of the public projects: it names the Sass, Less and Tailwind that is not read.
 - **Remaining:** Recipes are not followed.
 
 ## E1: SARIF

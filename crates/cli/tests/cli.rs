@@ -1789,3 +1789,47 @@ fn what_a_name_reaches() {
             .contains("a.css:3:1 (as it was)  .card > p { margin: 0 }")
     );
 }
+
+#[test]
+fn doctor_says_what_is_missing() {
+    let d = Dir::new("doctor");
+    assert_eq!(d.code("doctor"), 1, "nothing to read");
+    git(&d, &["init", "-q"]);
+    d.write(".gitignore", "dist\nnode_modules");
+    d.write("src/x.scss", "$a: 1;");
+    d.write("dist/x.css", ".a{top:0}");
+    d.write("node_modules/bulma/css/bulma.css", "");
+    d.write(
+        "a.module.css",
+        ".a{top:0}\n/*# sourceMappingURL=nope.map */",
+    );
+    d.write(
+        "app/package.json",
+        r#"{"dependencies":{"bulma":"1","styled-components":"6"},"devDependencies":{"tailwindcss":"4"}}"#,
+    );
+    let v: serde_json::Value = serde_json::from_str(&d.ok("doctor --format json")).unwrap();
+    assert_eq!(v["fine"], true);
+    let text = d.ok("doctor");
+    for want in [
+        "read: 1 CSS file(s), 1 of them CSS Modules",
+        "`.scss`: name the CSS it compiles to",
+        "`ubis check . dist/x.css` checks what was built",
+        "dist/x.css is older than a.module.css",
+        "Tailwind makes the CSS",
+        "styled-components: styles in scripts are not read",
+        "`ubis check . node_modules/bulma/css/bulma.css`",
+        "name a source map that cannot be read, such as a.module.css",
+    ] {
+        assert!(text.contains(want), "{want}\n{text}");
+    }
+    d.write("ubis.config.json", r#"{ "input": ["styles"] }"#);
+    let o = d.run("doctor");
+    assert_eq!(o.status.code(), Some(1));
+    let text = String::from_utf8(o.stdout).unwrap();
+    assert!(
+        text.contains("problem  styles: there is no such file"),
+        "{text}"
+    );
+    d.write("ubis.config.json", "{");
+    assert_eq!(d.code("doctor"), 1);
+}

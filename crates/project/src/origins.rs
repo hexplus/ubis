@@ -38,6 +38,12 @@ impl<'a> Origins<'a> {
         }
     }
 
+    /// Is there a map for this file that can be used?
+    pub fn readable(&mut self, source: usize) -> bool {
+        let s = &self.sources[source];
+        self.read.entry(source).or_insert_with(|| load(s)).is_some()
+    }
+
     /// Where the text at `offset` comes from.
     pub fn of(&mut self, source: usize, offset: usize) -> Option<Origin> {
         let s = &self.sources[source];

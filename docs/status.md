@@ -20,7 +20,7 @@
 | Ignoring findings, severity for a project, SARIF | Yes |
 | Only [new findings](checking.md#only-what-is-new), compared with a file or a commit | Yes; tried on one public project |
 | Conflict analysis between composed recipes | Yes |
-| `init`, `check`, `fix`, `compile`, `watch`, `analyze`, `optimize` | Yes |
+| `init`, `check`, `fix`, `doctor`, `compile`, `watch`, `analyze`, `optimize` | Yes |
 | `explain`, for recipes, any CSS, and elements of an HTML file with its own stylesheets | Yes; the winner and the value are compared with browsers on random pages |
 | Rewrites OPT001 to OPT003 with verification | Yes |
 | [`verify`](verifying.md): is a changed stylesheet the same for every element? | Yes; compared with browsers on random stylesheets and changes |

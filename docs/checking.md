@@ -51,6 +51,10 @@ Ubis does not read Sass or Less, and does not know what Tailwind makes of a clas
 ubis check . dist/app.css
 ```
 
+`ubis doctor` finds out what this means for a project. It names CSS that a build wrote and git ignores, packages with
+styles that Ubis does not read, such as Tailwind or styled-components, and source maps that are missing. Where
+something has to be corrected first, such as a path in the configuration, it ends with 1.
+
 If that CSS has a [source map](https://tc39.es/ecma426/), findings also name the place in the file that you wrote. Here,
 from `sass src/app.scss dist/app.css`:
 

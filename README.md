@@ -175,6 +175,7 @@ Load `generated/ubis.css` like any stylesheet and write `class="button danger"`.
 | `ubis analyze` | Reports on any CSS file, whatever produced it. Never changes it |
 | `ubis optimize` | Rewrites any CSS file where a separate verifier confirms that nothing changes |
 | `ubis lsp` | Language server for editors |
+| `ubis doctor` | Says what of a project can be read, what cannot, and what would help |
 
 To try Ubis without installing it, use the [playground](https://hexplus.github.io/ubis/). To try it on a project
 without adopting it, run `ubis check .` there: it needs no configuration and no recipes. For one with old findings,
