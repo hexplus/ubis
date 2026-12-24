@@ -18,6 +18,7 @@ mod lexer;
 mod links;
 mod modules;
 mod roles;
+mod texts;
 
 use crate::names::words;
 use crate::scan::{Given, attributes};
@@ -26,11 +27,12 @@ use code::*;
 use flow::{Changes, Found, Node, name_key, under};
 use lexer::*;
 use links::*;
-pub use modules::Member;
+pub use modules::{Member, Open};
 use roles::*;
 use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
+pub use texts::Text;
 use ubis_analysis::Source;
 use ubis_syntax::Span;
 
@@ -191,6 +193,10 @@ impl<'a> Values<'a> {
 
     pub fn path(&self, file: usize) -> &str {
         &self.files[file].path
+    }
+
+    pub fn text_of(&self, file: usize, span: Span) -> &str {
+        span.of(&self.files[file].text)
     }
 
     /// An expression that has to fill this span. `lists` as in [`Ask`].

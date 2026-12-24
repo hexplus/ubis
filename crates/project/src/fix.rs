@@ -219,7 +219,7 @@ fn claim(taken: &mut BTreeMap<(String, usize), (usize, String)>, edits: &Edits) 
 }
 
 /// Was this CSS made from something else?
-fn generated(path: &str, text: &str) -> bool {
+pub(crate) fn generated(path: &str, text: &str) -> bool {
     path.ends_with(".css")
         && !path.ends_with(".ubis.css")
         && (text.contains("sourceMappingURL=") || text.contains("@generated"))
@@ -249,7 +249,7 @@ pub fn removal(text: &str, span: Span) -> Span {
     span
 }
 
-fn apply(text: &str, edits: &[(Span, String)]) -> String {
+pub(crate) fn apply(text: &str, edits: &[(Span, String)]) -> String {
     let mut out = String::with_capacity(text.len());
     let mut at = 0;
     for (span, new) in edits {

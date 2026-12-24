@@ -18,6 +18,7 @@ use ubis_project::discover::Found;
 use ubis_project::{
     Config,
     fix::{Choice, plan},
+    index::Index,
     site,
 };
 use ubis_syntax::{Environment, Item, Kind, LineIndex, Token, lex, parse};
@@ -454,4 +455,76 @@ fn repetition_does_not_explode() {
             start.elapsed()
         );
     }
+}
+
+/// Renames whatever has a name, and finds as much of the new one.
+#[test]
+fn names_in_broken_input_can_be_renamed() {
+    let seeds = seeds();
+    let number = |name: &str, default: u64| {
+        std::env::var(name).map_or(default, |v| v.parse().expect("a number"))
+    };
+    let mut r = Random(number("FUZZ_SEED", 11));
+    let runs = number("FUZZ_RUNS", 600);
+    let mut renamed = 0;
+    for _ in 0..runs {
+        let texts: Vec<String> = (0..4).map(|_| input(&mut r, &seeds)).collect();
+        let source = |(path, text): (&str, &String)| Source {
+            path: path.into(),
+            text: text.clone(),
+        };
+        let css = ["a.css", "b.module.css"].into_iter().zip(&texts);
+        let markup = [r.pick(&["x.html", "x.vue", "x.svelte", "x.astro"]), "y.jsx"];
+        let found = Found {
+            css: css.map(source).collect(),
+            markup: markup.into_iter().zip(&texts[2..]).map(source).collect(),
+            ..Found::default()
+        };
+        let index = Index::new(found, &|_| None);
+        for (i, s) in index.sources.iter().enumerate() {
+            let at = boundary(&s.text, r.below(s.text.len() + 1));
+            let Some((symbol, span)) = index.at(i, at) else {
+                continue;
+            };
+            assert!(span.start <= at && at <= span.end);
+            let places = index.places(&symbol);
+            for p in &places {
+                let _ = p.span.of(&index.sources[p.source].text);
+                index.rule(p);
+            }
+            let new = if symbol.written().starts_with("--") {
+                "--qq"
+            } else {
+                "qq"
+            };
+            let Ok(all) = index.rename(&symbol, new) else {
+                continue;
+            };
+            renamed += 1;
+            let sure = all.edits.iter().filter(|e| e.doubt.is_none()).count();
+            let mut found = Found::default();
+            let files = all.changes(&index);
+            for s in &index.sources {
+                let mut s = s.clone();
+                if let Some(c) = files.iter().find(|c| c.path == s.path) {
+                    s.text.clone_from(&c.new);
+                }
+                if s.path.ends_with(".css") {
+                    found.css.push(s);
+                } else {
+                    found.markup.push(s);
+                }
+            }
+            let after = Index::new(found, &|_| None);
+            let name = symbol.written();
+            let sigil = &name[..name.len() - name.trim_start_matches(['.', '#', '@']).len()];
+            let named = after.named(&format!("{sigil}{new}")).unwrap();
+            let same = named.iter().find(|s| after.home(s) == index.home(&symbol));
+            let same = same.unwrap_or_else(|| panic!("{name} is lost in {texts:?}"));
+            let now = after.places(same);
+            let now = now.iter().filter(|p| p.doubt.is_none()).count();
+            assert!(now >= sure, "{name}: {sure} became {now} in {texts:?}");
+        }
+    }
+    assert!(renamed > 20, "{renamed}");
 }

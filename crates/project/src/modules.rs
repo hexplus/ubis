@@ -183,7 +183,7 @@ impl Names {
 }
 
 /// What tools can be told to call `a-b`: `aB`.
-fn camel(name: &str) -> String {
+pub(crate) fn camel(name: &str) -> String {
     let mut out = String::new();
     let mut up = false;
     for c in name.chars() {
@@ -199,7 +199,7 @@ fn camel(name: &str) -> String {
     camel_of(&out)
 }
 
-fn camel_of(name: &str) -> String {
+pub(crate) fn camel_of(name: &str) -> String {
     let mut c = name.chars();
     let first = c.next().map(|f| f.to_lowercase().to_string());
     first.unwrap_or_default() + c.as_str()
@@ -221,7 +221,7 @@ struct Module<'a> {
 }
 
 /// The stylesheets of a project that are CSS Modules.
-struct Modules<'a> {
+pub(crate) struct Modules<'a> {
     by_path: HashMap<&'a str, (usize, Option<Names>)>,
 }
 

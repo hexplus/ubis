@@ -180,7 +180,7 @@ pub(crate) fn check_with(mut found: Found, config: &Config, texts: &Texts) -> Re
 
 /// `src` with everything blank but these parts. `around` is what is written
 /// before a part, and one character after it.
-fn only(src: &str, spans: &[Span], around: &str) -> String {
+pub(crate) fn only(src: &str, spans: &[Span], around: &str) -> String {
     let mut out = String::with_capacity(src.len());
     let mut at = 0;
     for s in spans {
@@ -204,7 +204,7 @@ fn only(src: &str, spans: &[Span], around: &str) -> String {
 }
 
 /// `src` with these parts blank.
-fn without(src: &str, spans: &[Span]) -> String {
+pub(crate) fn without(src: &str, spans: &[Span]) -> String {
     let mut out = String::with_capacity(src.len());
     let mut at = 0;
     for s in spans {

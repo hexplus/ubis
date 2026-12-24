@@ -167,6 +167,7 @@ Load `generated/ubis.css` like any stylesheet and write `class="button danger"`.
 | --- | --- |
 | `ubis check` | Checks any [project](docs/checking.md): its CSS, and the classes in its markup. Writes nothing |
 | `ubis fix` | [Corrects](docs/corrections.md) what is found, where it is proven that browsers show the same, and lists what else could be corrected |
+| `ubis rename` | [Renames](docs/renaming.md) a class, an ID, a custom property or an animation in all files, and lists the places that need a look |
 | `ubis compile`, `ubis watch` | Writes the CSS, a source map, a manifest and a typed helper, once or on every change |
 | `ubis explain` | Says which declaration wins for a property, and why |
 | `ubis analyze` | Reports on any CSS file, whatever produced it. Never changes it |
@@ -224,8 +225,8 @@ export default { plugins: [ubis()] };
 
 **Other build tools.** Run `ubis watch` next to the dev server and `ubis compile` before a build.
 
-**VS Code.** The extension shows findings while you type, completes classes and tokens, and jumps from a class to
-its rule. See [docs/editors.md](docs/editors.md).
+**VS Code.** In any project, the extension shows findings while you type and corrects them, shows the rules behind a
+class, finds where it is used and renames it everywhere. See [docs/editors.md](docs/editors.md).
 
 **Frameworks.** The output is plain CSS, so none is required. [examples](examples) has a project for each one
 that is tested.
@@ -272,7 +273,7 @@ that is tested.
 
 | | |
 | --- | --- |
-| Use | [Language and settings](docs/language.md), [`explain`](docs/explain.md), [diagnostics](docs/diagnostics.md), [editors](docs/editors.md), [migrating a project](docs/migration.md) |
+| Use | [Language and settings](docs/language.md), [`explain`](docs/explain.md), [renaming](docs/renaming.md), [diagnostics](docs/diagnostics.md), [editors](docs/editors.md), [migrating a project](docs/migration.md) |
 | State | [Audit and open work](docs/audit/IMPLEMENTATION_TRACKER.md), [status and limits](docs/status.md), [measurements](docs/benchmarks.md), [releasing](docs/releasing.md) |
 | How it works | [Cascade model](docs/cascade-model.md), [safety model](docs/safety-model.md), [prior art](docs/prior-art.md) |
 | For agents | [llms.txt](llms.txt) to use Ubis, [AGENTS.md](AGENTS.md) to work on it |

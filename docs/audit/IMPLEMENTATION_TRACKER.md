@@ -26,7 +26,7 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 | [T1](#t1-source-maps) | P1 | Source maps as input | U1 | VERIFIED |
 | [T2](#t2-tailwind-and-bootstrap) | P1 | Tailwind and Bootstrap | U2 | VERIFIED |
 | [T3](#t3-css-modules) | P1 | CSS Modules | U1 | VERIFIED |
-| [D1](#d1-editors) | P1 | Editors: ordinary CSS, references, renaming | U1, X1 | NOT_STARTED |
+| [D1](#d1-editors) | P1 | Editors: ordinary CSS, references, renaming | U1, X1 | VERIFIED |
 | [S1](#s1-class-expressions-in-check) | P1 | Class expressions in `check` | | VERIFIED |
 | [E1](#e1-sarif) | P1 | SARIF | | VERIFIED |
 | [E3](#e3-a-first-release) | P1 | A first release | | BLOCKED |
@@ -249,9 +249,16 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 
 - **Description:** Findings, corrections, hover and navigation in ordinary CSS; references and renaming.
 - **Accepted when:** renaming changes each certain use, and says which uses it cannot be certain of.
-- **Source:** `crates/lsp`, `editors/vscode`
-- **Tests, evidence:** none yet.
-- **Remaining:** everything.
+- **Source:** `crates/project/src/index.rs`, `crates/lsp/src/names.rs`, `sites.rs`, `crates/cli/src/rename.rs`,
+  `editors/vscode`
+- **Tests:** `tests/browser/rename.test.mjs`; `ordinary_css_without_a_configuration`, `names_in_ordinary_files` and
+  `an_editor_that_asks_about_doubts` in `crates/cli/tests/lsp.rs`; `names_in_broken_input_can_be_renamed` in
+  `crates/cli/tests/fuzz.rs`; the tests in `index.rs`; `npm test` in `editors/vscode`
+- **Evidence:** About 200 names in random pages with scripts in each run, with seven seeds: wherever a page looked
+  different after renaming in one of three engines, the command had listed a doubt. The comparison found that
+  `[class~="x"]` was not read. In VitePress, `--vp-nav-height` is changed in the 32 places that a search finds. The test
+  in VS Code found that a correction from an old finding could edit the wrong place; now it is not offered.
+- **Remaining:** Recipes cannot be renamed. `$style` in Vue is not followed. Only VS Code was tried.
 
 ## D2: Impact of a change
 

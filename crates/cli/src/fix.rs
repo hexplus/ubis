@@ -7,7 +7,7 @@ use std::io::{BufRead, Write, stderr, stdin};
 use std::path::{Path, PathBuf};
 use ubis_analysis::{Diagnostic, Fix, Severity};
 use ubis_project::Config;
-use ubis_project::fix::{Choice, Plan, plan, unsaved, write};
+use ubis_project::fix::{Change, Choice, Plan, plan, unsaved, write};
 use ubis_project::site::Site;
 
 #[derive(Args)]
@@ -68,19 +68,7 @@ pub fn run(a: &FixArgs) -> Result<bool> {
     };
     let p = plan(&found, &config, &a.paths, &mut choose)?;
     if !a.dry_run && !p.files.is_empty() {
-        let list = if a.allow_dirty {
-            Vec::new()
-        } else {
-            unsaved(&p.files)
-        };
-        if !list.is_empty() {
-            let mut m = "nothing is written, because git could not bring back:".to_string();
-            for (path, why) in list {
-                m += &format!("\n  {path}, which {why}");
-            }
-            m += "\ncommit first, or look with --dry-run, or say --allow-dirty";
-            return Err(m);
-        }
+        guard(&p.files, a.allow_dirty)?;
         write(&p.files)?;
     }
     if a.format == Output::Json {
@@ -89,6 +77,24 @@ pub fn run(a: &FixArgs) -> Result<bool> {
         print(&p, a.dry_run);
     }
     Ok(true)
+}
+
+/// Only what git could bring back may be written.
+pub fn guard(files: &[Change], allow_dirty: bool) -> Result<()> {
+    let list = if allow_dirty {
+        Vec::new()
+    } else {
+        unsaved(files)
+    };
+    if list.is_empty() {
+        return Ok(());
+    }
+    let mut m = "nothing is written, because git could not bring back:".to_string();
+    for (path, why) in list {
+        m += &format!("\n  {path}, which {why}");
+    }
+    m += "\ncommit first, or look with --dry-run, or say --allow-dirty";
+    Err(m)
 }
 
 /// Asks on the terminal. The end of input is a no.

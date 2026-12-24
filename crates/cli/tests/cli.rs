@@ -1477,3 +1477,82 @@ fn every_place_of_a_class_without_effect() {
         "{text}"
     );
 }
+
+#[test]
+fn renaming_a_name_everywhere() {
+    let d = Dir::new("rename");
+    git(&d, &["init", "-q"]);
+    d.write("a.css", ".btn { --gap: 1px; gap: var(--gap) }\r\n");
+    d.write("m.module.css", ".btn { composes: btn from global }");
+    d.write("made.css", ".btn{}\n/*# sourceMappingURL=made.css.map */");
+    d.write("style.scss", ".btn { top: 0 }");
+    d.write(
+        "x.jsx",
+        "import s from './m.module.css';\nf('btn');\n<b className=\"btn\" id={s.btn} />;",
+    );
+    git(&d, &["add", "."]);
+    git(&d, &["commit", "-qm", "x"]);
+
+    // Options may follow a name that looks like one.
+    let text = d.ok("rename --gap --space --dry-run");
+    assert!(
+        text.contains("would change 2 place(s) of `--gap` in 1 file(s)"),
+        "{text}"
+    );
+    assert!(d.read("a.css").contains("--gap"));
+
+    let v: serde_json::Value =
+        serde_json::from_str(&d.ok("rename .btn .button --format json")).unwrap();
+    assert_eq!(v["written"], true);
+    assert_eq!(v["changed"].as_array().unwrap().len(), 3);
+    let left = v["left"].as_array().unwrap();
+    let left: Vec<_> = left
+        .iter()
+        .map(|l| l["location"]["file"].as_str().unwrap())
+        .collect();
+    assert_eq!(left, ["made.css", "x.jsx"]);
+    assert_eq!(v["notes"][0], "1 `.scss` file(s) were not read");
+    assert_eq!(
+        d.read("a.css"),
+        ".button { --gap: 1px; gap: var(--gap) }\r\n"
+    );
+    assert_eq!(
+        d.read("m.module.css"),
+        ".btn { composes: button from global }"
+    );
+    let script = d.read("x.jsx");
+    assert!(
+        script.contains("f('btn');\n<b className=\"button\" id={s.btn} />"),
+        "{script}"
+    );
+
+    // Not over what git has no copy of.
+    let e = String::from_utf8(d.run("rename .btn .knob --of m.module.css").stderr).unwrap();
+    assert!(e.contains("m.module.css, which has changes"), "{e}");
+    d.ok("rename .btn .knob --of m.module.css --allow-dirty");
+    assert!(d.read("m.module.css").starts_with(".knob {"));
+    assert!(d.read("x.jsx").contains("id={s.knob}"));
+    for wrong in [
+        ".nothing .x",
+        ".button x{y",
+        "button x",
+        ".button .btn --of a.css",
+    ] {
+        assert_eq!(d.code(&format!("rename {wrong} --dry-run")), 2, "{wrong}");
+    }
+}
+
+#[test]
+fn a_recipe_is_not_renamed_by_halves() {
+    let d = Dir::new("rename recipe");
+    d.write(
+        "a.ubis.css",
+        "@recipe btn { @slot icon { top: 0 } }\n.other { top: 0 }",
+    );
+    d.write("x.html", "<p class='btn other'>");
+    let run = |args: &str| String::from_utf8(d.run(args).stderr).unwrap();
+    let e = run("rename .btn .x --dry-run");
+    assert!(e.contains("the recipe at a.ubis.css:1:9"), "{e}");
+    let text = d.ok("rename .other .x --dry-run");
+    assert!(text.contains("would change 2 place(s)"), "{text}");
+}

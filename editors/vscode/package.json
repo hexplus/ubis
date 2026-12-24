@@ -1,7 +1,7 @@
 {
   "name": "ubis",
   "displayName": "Ubis",
-  "description": "Completion, checks and navigation for .ubis.css files and the classes they define",
+  "description": "Finds, explains and corrects problems in CSS, and renames classes and custom properties across a project",
   "version": "0.1.0",
   "publisher": "hexplus",
   "private": true,
@@ -20,7 +20,14 @@
   },
   "main": "./dist/extension.js",
   "activationEvents": [
-    "workspaceContains:**/ubis.config.json"
+    "workspaceContains:**/ubis.config.json",
+    "onLanguage:css",
+    "onLanguage:html",
+    "onLanguage:javascriptreact",
+    "onLanguage:typescriptreact",
+    "onLanguage:vue",
+    "onLanguage:svelte",
+    "onLanguage:astro"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -57,6 +64,12 @@
           "default": "",
           "scope": "machine-overridable",
           "markdownDescription": "The `ubis` program: a command, or a path relative to the first workspace folder. If empty, the one from the package `ubis-cli` in the workspace is used, and otherwise the command `ubis`."
+        },
+        "ubis.ordinaryCss": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "markdownDescription": "Also check, explain and rename in ordinary CSS and the markup that uses it, and not only recipes in `.ubis.css` files."
         },
         "ubis.trace.server": {
           "type": "string",

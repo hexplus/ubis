@@ -68,7 +68,7 @@ Windows (Node 26). The VS Code extension is tested on Linux only.
   [ADR 6](adr/0006-pruning.md).
 - With `split`, elements that combine classes from two files are only checked in static markup.
 - Graph output does not exist.
-- Editors other than VS Code have not been tried. Renaming and finding references are not supported.
+- Editors other than VS Code have not been tried. Recipes cannot be renamed.
 - Nothing is cached between runs; see [measurements](benchmarks.md).
 - Tokens that nothing uses are kept.
 - Diagnostics have not been evaluated on a labeled corpus.

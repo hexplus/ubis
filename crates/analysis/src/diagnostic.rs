@@ -149,6 +149,23 @@ impl Diagnostic {
         self.labels[..1].iter().chain(rest.filter(|l| l.again))
     }
 
+    /// The finding as if one place were the only one, for each that is wanted.
+    pub fn each(&self, wanted: &mut dyn FnMut(&Label) -> bool, then: &mut dyn FnMut(&Diagnostic)) {
+        let mut one = self.clone();
+        one.more.clear();
+        let mut first = true;
+        one.labels
+            .retain(|l| std::mem::take(&mut first) || !l.again);
+        for at in self.places().filter(|l| wanted(l)) {
+            one.labels[0] = Label {
+                text: String::new(),
+                again: false,
+                ..at.clone()
+            };
+            then(&one);
+        }
+    }
+
     /// Leaves out places. `false` if none is left.
     pub fn keep(&mut self, wanted: &mut dyn FnMut(&Label) -> bool) -> bool {
         let list = std::mem::take(&mut self.labels).into_iter();

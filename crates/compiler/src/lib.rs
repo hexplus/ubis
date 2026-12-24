@@ -23,7 +23,7 @@ mod values_tests;
 pub use imports::{load as load_imports, target as import_target};
 pub use markup::{Stylesheets, check as check_markup};
 pub use model::{At, Axis, Model, Recipe, Slot, Token, Variant};
-pub use names::{Names, qualified};
+pub use names::{Names, escape, qualified};
 pub use parse::DIRECTIVES;
 pub use prune::{Kept, Prune, Pruned};
 pub use split::check as check_split;

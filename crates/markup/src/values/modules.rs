@@ -1,9 +1,10 @@
 //! Names that scripts take from CSS Modules, as in `styles.title`.
 
-use super::Values;
 use super::lexer::*;
 use super::links::{Taken, statement};
 use super::roles::*;
+use super::{Name, Values};
+use std::rc::Rc;
 use ubis_syntax::Span;
 
 /// One use of a name.
@@ -17,6 +18,15 @@ pub struct Member {
     /// How the script calls it: `styles.title`
     pub shown: String,
 }
+
+/// A place that may take any name, as in `styles[name]`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Open {
+    pub span: Span,
+    pub module: String,
+}
+
+type Found = (Vec<Member>, Vec<Open>);
 
 /// What every object has, and what `import * as` adds.
 const ALWAYS: [&str; 8] = [
@@ -35,7 +45,12 @@ impl Values<'_> {
     /// Only where the variable certainly is the import, and not another one of
     /// the same name.
     pub fn members(&self, file: usize, ending: &str) -> Vec<Member> {
-        let mut out = Vec::new();
+        self.members_and_open(file, ending).0
+    }
+
+    /// Also where the script does something else with the object.
+    pub fn members_and_open(&self, file: usize, ending: &str) -> Found {
+        let mut out = (Vec::new(), Vec::new());
         if !self.files[file].text.contains(ending) {
             return out;
         }
@@ -61,7 +76,7 @@ impl Values<'_> {
                     if there == "default" {
                         self.of_object(file, &t, &here, module, &mut out);
                     } else if let Some(span) = place(&t, i, &there) {
-                        out.push(Member {
+                        out.0.push(Member {
                             shown: there.clone(),
                             name: there,
                             span,
@@ -74,14 +89,21 @@ impl Values<'_> {
         out
     }
 
-    fn of_object(&self, file: usize, t: &Tokens, local: &str, module: &str, out: &mut Vec<Member>) {
-        let Some(known) = self.meaning(file, local) else {
+    fn of_object(&self, file: usize, t: &Tokens, local: &str, module: &str, out: &mut Found) {
+        let open = |span: Span| Open {
+            span,
+            module: module.into(),
+        };
+        let known = self.meaning(file, local);
+        let imported = |n: &&Rc<Name>| matches!(n.meanings[..], [Meaning::Import { .. }]);
+        let Some(known) = known.as_ref().filter(imported) else {
+            let at = t.src.find(module).unwrap_or(0);
+            out.1.push(open(Span::new(at, at + module.len())));
             return;
         };
-        if !matches!(known.meanings[..], [Meaning::Import { .. }]) {
-            return;
-        }
         for &at in &known.used {
+            let own = t.all()[at];
+            let own = open(Span::new(own.start, own.end));
             let dot = t.text(at + 1);
             let open = if dot == "?." { at + 2 } else { at + 1 };
             let (i, span) = if t.text(open) == "[" {
@@ -89,12 +111,16 @@ impl Values<'_> {
                     (Some(s), "]") if s.kind == Kind::Text => {
                         (open + 2, Span::new(s.start + 1, s.end - 1))
                     }
-                    _ => continue,
+                    _ => {
+                        out.1.push(own);
+                        continue;
+                    }
                 }
             } else if matches!(dot, "." | "?.") && t.kind(at + 2) == Some(Kind::Word) {
                 let s = t.all()[at + 2];
                 (at + 2, Span::new(s.start, s.end))
             } else {
+                out.1.push(own);
                 continue;
             };
             let name = span.of(t.src);
@@ -103,7 +129,7 @@ impl Values<'_> {
             if odd || ALWAYS.contains(&name) {
                 continue;
             }
-            out.push(Member {
+            out.0.push(Member {
                 name: name.into(),
                 span,
                 module: module.into(),

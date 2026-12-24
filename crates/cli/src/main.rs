@@ -3,6 +3,7 @@
 //! Exit codes: 0 success, 1 findings that fail the command, 2 usage or I/O.
 
 mod fix;
+mod rename;
 mod report;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -47,6 +48,9 @@ enum Command {
     /// Correct what `check` finds, where that is proven to change nothing, and
     /// list what else could be corrected
     Fix(fix::FixArgs),
+    /// Give a class, an ID, a custom property or an animation another name, in
+    /// styles, markup and scripts
+    Rename(rename::RenameArgs),
     /// Compile .ubis.css files to CSS, a manifest and typed helpers
     Compile(CompileArgs),
     /// Compile, then again whenever an input changes
@@ -250,6 +254,7 @@ fn run(command: Command) -> Result<bool> {
         Command::Init => init(),
         Command::Check(a) => check_command(&a),
         Command::Fix(a) => fix::run(&a),
+        Command::Rename(a) => rename::run(&a),
         Command::Compile(a) => compile_once(&a),
         Command::Watch(a) => watch(&a),
         Command::Analyze {
