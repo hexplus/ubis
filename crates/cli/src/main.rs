@@ -22,6 +22,7 @@ use ubis_analysis::{Diagnostic, Severity, Source, check};
 use ubis_cascade::selector::{AttrOp, Simple};
 use ubis_compiler::{Artifacts, Compilation, MARKUP, Pruned, compile, relative};
 use ubis_optimizer::optimize;
+use ubis_project::known::Known;
 use ubis_project::{Config, Settings, discover, files, page, site};
 use ubis_syntax::{Environment, LineIndex, Span, parse, selector::parse_list};
 
@@ -123,6 +124,16 @@ struct CheckArgs {
     /// Print notes too, and not only how many there are
     #[arg(long)]
     notes: bool,
+    /// Only findings that are not in this file
+    #[arg(long, value_name = "FILE")]
+    baseline: Option<PathBuf>,
+    /// Write all present findings to the file of --baseline
+    #[arg(long, requires = "baseline")]
+    update_baseline: bool,
+    /// Only findings that were not there where this branch, tag or commit and
+    /// the present one part
+    #[arg(long, value_name = "COMMIT", conflicts_with_all = ["baseline", "input", "markup", "external_css"])]
+    since: Option<String>,
     #[command(flatten)]
     compile: CompileArgs,
     /// Files or directories whose class strings to check (HTML, JSX, TSX,
@@ -259,24 +270,32 @@ fn run(command: Command) -> Result<bool> {
 fn everything(paths: &[PathBuf], config: &Config) -> Result<discover::Found> {
     let here = [PathBuf::from(".")];
     let paths = if paths.is_empty() { &here[..] } else { paths };
-    // What an earlier build wrote says nothing new.
+    discover::discover(paths, written(config).as_slice())
+}
+
+/// What an earlier build wrote says nothing new.
+fn written(config: &Config) -> Option<PathBuf> {
     let out = config.out_dir.clone().unwrap_or_else(|| "generated".into());
-    let written = out.join(MANIFEST).exists().then_some(out);
-    discover::discover(paths, written.as_slice())
+    out.join(MANIFEST).exists().then_some(out)
 }
 
 /// Any project, with or without recipes.
 fn check_site(a: &CheckArgs, config: Config) -> Result<bool> {
     let found = everything(&a.paths, &config)?;
-    let site = site::check(found, &config)?;
+    let mut site = site::check(found, &config)?;
     if site.stylesheets + site.markup == 0 {
         return Err("found no CSS and no markup to check".into());
     }
+    let Some(known) = compared(a, &config, &mut site.diagnostics, &site.sources)? else {
+        return Ok(true);
+    };
     let format = a.compile.format;
     if format == Format::Human {
         report::site(&site, a.notes);
+        print_known(known);
     } else {
         let extra = json!({
+            "known": known,
             "stylesheets": site.stylesheets,
             "markup": site.markup,
             "skipped": site.skipped,
@@ -290,6 +309,46 @@ fn check_site(a: &CheckArgs, config: Config) -> Result<bool> {
         );
     }
     Ok(passes(&site.diagnostics, config.strict))
+}
+
+/// Leaves out what `--baseline` or `--since` know, and says in how many places
+/// that is. `None` if the present ones were written to the file instead.
+fn compared(
+    a: &CheckArgs,
+    config: &Config,
+    found: &mut Vec<Diagnostic>,
+    sources: &[Source],
+) -> Result<Option<usize>> {
+    let known = if let Some(path) = &a.baseline {
+        if a.update_baseline {
+            let known = Known::new(found, sources);
+            files::write(path, &format!("{:#}\n", known.to_json()))?;
+            let name = files::display(path);
+            eprintln!("wrote {} finding(s) to {name}", known.len());
+            return Ok(None);
+        }
+        let name = files::display(path);
+        let text = files::read(path)
+            .map_err(|e| format!("{e}\nwrite it first, with --update-baseline"))?;
+        Known::from_json(&text).map_err(|e| format!("{name}: {e}"))?
+    } else if let Some(commit) = &a.since {
+        let here = [PathBuf::from(".")];
+        let paths = if a.paths.is_empty() {
+            &here[..]
+        } else {
+            &a.paths
+        };
+        Known::since(commit, paths, written(config).as_slice(), config)?
+    } else {
+        return Ok(Some(0));
+    };
+    Ok(Some(known.leave_out(found, sources)))
+}
+
+fn print_known(n: usize) {
+    if n > 0 {
+        println!("not shown: {n} known finding(s)");
+    }
 }
 
 fn settings(a: &BuildArgs) -> Result<Settings> {
@@ -316,7 +375,7 @@ fn configured(a: &BuildArgs) -> Result<Config> {
 fn check_command(a: &CheckArgs) -> Result<bool> {
     let config = configured(&a.compile.build)?;
     let recipes = !config.input.is_empty() || !a.markup.is_empty() || !a.external_css.is_empty();
-    if !a.paths.is_empty() || !recipes {
+    if !a.paths.is_empty() || !recipes || a.since.is_some() {
         return check_site(a, config);
     }
     let mut s = Settings::resolve(config, Path::new("."), &|_| None)?;
@@ -337,7 +396,16 @@ fn check_command(a: &CheckArgs) -> Result<bool> {
         ignored += n;
         sources.extend(files);
     }
-    report(&diagnostics, ignored, &sources, a.compile.format, json!({}));
+    let config = Config::default();
+    let Some(known) = compared(a, &config, &mut diagnostics, &sources)? else {
+        return Ok(true);
+    };
+    let format = a.compile.format;
+    let extra = json!({ "known": known });
+    report(&diagnostics, ignored, &sources, format, extra);
+    if format == Format::Human {
+        print_known(known);
+    }
     Ok(passes(&diagnostics, s.strict))
 }
 

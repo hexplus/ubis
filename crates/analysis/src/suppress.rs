@@ -125,27 +125,13 @@ pub fn apply(
                 None => return false,
             }
         }
-        if !d.grouped {
-            let hit = ignored(d.code, &d.labels[0], Mark::Used);
-            left_out += usize::from(hit);
-            return !hit;
-        }
         // The same mistake elsewhere is not ignored along with this one.
-        let text = d.labels[1].text.clone();
-        let all = std::mem::take(&mut d.labels).into_iter();
-        let mut rest: Vec<Label> = all.chain(std::mem::take(&mut d.more)).collect();
-        let before = rest.len();
-        rest.retain(|l| !ignored(d.code, l, Mark::Used));
-        left_out += before - rest.len();
-        let mut rest = rest.into_iter();
-        let Some(mut head) = rest.next() else {
-            return false;
-        };
-        head.text.clear();
-        d.labels.push(head);
-        d.grouped = false;
-        rest.for_each(|l| d.also(l.source, l.span, &text));
-        true
+        let code = d.code;
+        d.keep(&mut |l| {
+            let hit = ignored(code, l, Mark::Used);
+            left_out += usize::from(hit);
+            !hit
+        })
     });
     let level = |code: &str, usual: Option<Severity>| levels.get(code).copied().unwrap_or(usual);
     for (i, list) in comments.iter().enumerate() {

@@ -22,7 +22,7 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 | [U3](#u3-validation-beyond-declarations) | P0 | Validation beyond declarations | C2 | VERIFIED |
 | [X1](#x1-corrections) | P0 | `ubis fix` | U1 | VERIFIED |
 | [P1](#p1-explain-any-page) | P1 | `explain` for any page | | VERIFIED |
-| [I1](#i1-only-new-findings) | P1 | Only new findings fail in CI | U1 | NOT_STARTED |
+| [I1](#i1-only-new-findings) | P1 | Only new findings fail in CI | U1 | VERIFIED |
 | [T1](#t1-source-maps) | P1 | Source maps as input | U1 | NOT_STARTED |
 | [T2](#t2-tailwind-and-bootstrap) | P1 | Tailwind and Bootstrap | U2 | IN_PROGRESS |
 | [T3](#t3-css-modules) | P1 | CSS Modules | U1 | NOT_STARTED |
@@ -106,11 +106,15 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 
 ## I1: Only new findings
 
-- **Description:** Compare with a file of known findings, or with another commit.
+- **Description:** `ubis check --baseline FILE` and `--since COMMIT` compare with a file of known findings, or with
+  another commit. All files are checked in both cases.
 - **Accepted when:** an old finding never fails a run, also after lines have moved, and a new one does.
-- **Source:** none yet.
-- **Tests, evidence:** none yet.
-- **Remaining:** everything.
+- **Source:** `crates/project/src/known.rs`, `past` in `discover.rs`
+- **Tests:** `known_findings_in_a_file`, `known_findings_of_another_commit` and
+  `a_change_in_one_file_is_a_finding_in_another` in `crates/cli/tests/cli.rs`; the tests in `known.rs`
+- **Evidence:** On AdminLTE, all 56 findings are known compared with the same commit, and a mistake in a new file is the
+  only one shown. The first version compared an imported file that was not named with the wrong commit; the tests found it.
+- **Remaining:** Files that got a new name are not recognized. Tried with git on Windows only.
 
 ## T1: Source maps
 

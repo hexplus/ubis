@@ -5,7 +5,7 @@ use crate::discover::Found;
 use crate::{Config, Settings, files};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use ubis_analysis::check::{analyze_linked, syntax};
 use ubis_analysis::effects::{Effects, Shadow};
 use ubis_analysis::imports::{Linked, link};
@@ -31,18 +31,17 @@ pub struct Site {
 
 /// `config` says how findings count, and how recipes compile.
 pub fn check(found: Found, config: &Config) -> Result<Site, String> {
-    check_with(found, config, &HashMap::new())
+    check_with(found, config, &|_| None)
 }
 
+/// Other contents of a file, by path. `Some(None)` if there is no such file.
+pub(crate) type Texts<'a> = dyn Fn(&str) -> Option<Option<String>> + 'a;
+
 /// As if these files had other contents.
-pub(crate) fn check_with(
-    mut found: Found,
-    config: &Config,
-    texts: &HashMap<String, String>,
-) -> Result<Site, String> {
+pub(crate) fn check_with(mut found: Found, config: &Config, texts: &Texts) -> Result<Site, String> {
     for s in found.css.iter_mut().chain(&mut found.markup) {
-        if let Some(text) = texts.get(&s.path) {
-            s.text.clone_from(text);
+        if let Some(Some(text)) = texts(&s.path) {
+            s.text = text;
         }
     }
     let Found {
@@ -92,17 +91,13 @@ pub(crate) fn check_with(
     let parts = plain..roots.len();
 
     let mut linked = link(roots, &|from: &str, url: &str| {
-        let mut s = files::imported(from, url)?;
-        if let Some(text) = texts.get(&s.path) {
-            s.text.clone_from(text);
-        }
-        Some(s)
+        files::imported_or(from, url, texts)
     });
     linked.only_imported(&|_| true);
     let report = analyze_linked(&linked, &config.severity);
     site.ignored += report.ignored;
     site.diagnostics = report.diagnostics;
-    let tools = Tools::new(&linked, &markup, &extended);
+    let tools = Tools::new(&linked, &markup, &extended, texts);
     if tools.inputs > 0 {
         let why = "written for another tool, such as Tailwind: check also what it makes of it";
         skipped.insert(why.into(), tools.inputs);
@@ -133,9 +128,7 @@ pub(crate) fn check_with(
             input: extended,
             ..config.clone()
         };
-        let s = Settings::resolve(c, Path::new("."), &|p| {
-            texts.get(&files::display(p)).cloned()
-        })?;
+        let s = Settings::resolve(c, Path::new("."), &|p| texts(&files::display(p)).flatten())?;
         let c = compile(&s.sources, &s.options);
         // Without output nothing is said about markup.
         complete = c.artifacts.is_some();
@@ -331,12 +324,16 @@ const PSEUDOS: [&str; 8] = [
 const PROPERTIES: [&str; 2] = ["composes", "compose-with"];
 
 impl Tools {
-    fn new(linked: &Linked, markup: &[Source], extended: &[std::path::PathBuf]) -> Tools {
+    fn new(linked: &Linked, markup: &[Source], extended: &[PathBuf], texts: &Texts) -> Tools {
         let mut names = HashSet::new();
         for s in markup {
             custom_names(&s.text, &mut names);
         }
-        for text in extended.iter().filter_map(|p| files::read(p).ok()) {
+        let read = |p: &PathBuf| match texts(&files::display(p)) {
+            Some(text) => text,
+            None => files::read(p).ok(),
+        };
+        for text in extended.iter().filter_map(read) {
             custom_names(&text, &mut names);
         }
         let mut inputs = 0;

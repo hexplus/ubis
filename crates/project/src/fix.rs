@@ -2,7 +2,7 @@
 //! `docs/corrections.md` says what is promised.
 
 use crate::discover::Found;
-use crate::site::{Site, check_with};
+use crate::site::{Site, check, check_with};
 use crate::{Config, files};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
@@ -61,7 +61,7 @@ pub fn plan(
     named: &[PathBuf],
     choose: &mut dyn FnMut(&Diagnostic, &Fix, &Site) -> Choice,
 ) -> Result<Plan, String> {
-    let before = check_with(found.clone(), config, &HashMap::new())?;
+    let before = check(found.clone(), config)?;
     let mut texts: HashMap<String, String> = HashMap::new();
     for s in found.css.iter().chain(&found.markup) {
         texts.insert(s.path.clone(), s.text.clone());
@@ -157,7 +157,7 @@ pub fn plan(
     left.sort_unstable();
     let after = match after {
         Some(site) => site,
-        None => check_with(found.clone(), config, &HashMap::new())?,
+        None => check(found.clone(), config)?,
     };
     let files = edits
         .into_iter()
@@ -377,7 +377,9 @@ impl<'a> Settling<'a> {
                 }
             }
         }
-        let site = check_with(self.found.clone(), self.config, &new)?;
+        let site = check_with(self.found.clone(), self.config, &|p| {
+            new.get(p).cloned().map(Some)
+        })?;
         let after = places(&site);
         let mut gone: HashMap<Key, usize> = HashMap::new();
         for c in list {

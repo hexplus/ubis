@@ -136,6 +136,32 @@ impl Diagnostic {
         });
     }
 
+    /// Where the mistake is: one place, or all of them.
+    pub fn places(&self) -> impl Iterator<Item = &Label> {
+        let rest = self.labels[1..].iter().chain(&self.more);
+        self.labels[..1].iter().chain(rest.filter(|_| self.grouped))
+    }
+
+    /// Leaves out places. `false` if none is left.
+    pub fn keep(&mut self, wanted: &mut dyn FnMut(&Label) -> bool) -> bool {
+        if !self.grouped {
+            return wanted(&self.labels[0]);
+        }
+        let text = self.labels[1].text.clone();
+        let all = std::mem::take(&mut self.labels).into_iter();
+        let mut rest: Vec<Label> = all.chain(std::mem::take(&mut self.more)).collect();
+        rest.retain(|l| wanted(l));
+        let mut rest = rest.into_iter();
+        let Some(mut head) = rest.next() else {
+            return false;
+        };
+        head.text.clear();
+        self.labels.push(head);
+        self.grouped = false;
+        rest.for_each(|l| self.also(l.source, l.span, &text));
+        true
+    }
+
     /// The notes, and how many places are not shown.
     pub fn said(&self) -> Vec<String> {
         let mut out = self.notes.clone();
@@ -169,11 +195,6 @@ impl Diagnostic {
 
     /// The edits that correct it in all its places, if one can be named.
     pub fn correction(&self, sources: &[Source]) -> Option<Fix> {
-        let places = || {
-            let rest = self.labels[1..].iter().chain(&self.more);
-            let all = rest.filter(|_| self.grouped);
-            self.labels[..1].iter().chain(all)
-        };
         let mut fix = match (&self.fix, &self.typo) {
             (Some(f), _) => f.clone(),
             (None, Some((wrong, right))) => {
@@ -188,21 +209,22 @@ impl Diagnostic {
                 };
                 Fix {
                     safe: false,
-                    edits: places().filter_map(edit).collect(),
+                    edits: self.places().filter_map(edit).collect(),
                 }
             }
             _ => return None,
         };
-        if self.grouped {
+        if self.fix.is_some() {
             // Some places may have been ignored since.
-            let mut kept: Vec<_> = places()
+            let mut kept: Vec<_> = self
+                .places()
                 .map(|l| (l.source, l.span.start, l.span.end))
                 .collect();
             kept.sort_unstable();
             fix.edits.retain(|e| {
                 let after = kept.partition_point(|k| (k.0, k.1) <= (e.source, e.span.start));
                 let place = after.checked_sub(1).map(|i| kept[i]);
-                place.is_some_and(|(source, _, end)| source == e.source && end >= e.span.end)
+                place.is_some_and(|(source, _, end)| source == e.source && e.span.start < end)
             });
         }
         (!fix.edits.is_empty()).then_some(fix)

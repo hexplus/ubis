@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use ubis_analysis::Source;
 
 /// Generous for a stylesheet; keeps a wrong path from exhausting memory.
-const MAX_BYTES: u64 = 32 * 1024 * 1024;
+pub(crate) const MAX_BYTES: u64 = 32 * 1024 * 1024;
 
 pub fn display(p: &Path) -> String {
     p.to_string_lossy().replace('\\', "/")
@@ -54,6 +54,15 @@ pub fn find(dir: &Path, name: &str) -> Vec<PathBuf> {
 /// Files as given; directories recursively in name order, so the result does
 /// not depend on the file system.
 pub fn read_all(paths: &[PathBuf], suffixes: &[&str]) -> Result<Vec<Source>, String> {
+    read_all_or(paths, suffixes, &|_| None)
+}
+
+/// The same, where `unsaved` has another text for some files.
+pub fn read_all_or(
+    paths: &[PathBuf],
+    suffixes: &[&str],
+    unsaved: &dyn Fn(&Path) -> Option<String>,
+) -> Result<Vec<Source>, String> {
     let mut found = Vec::new();
     for p in paths {
         if p.is_dir() {
@@ -63,13 +72,12 @@ pub fn read_all(paths: &[PathBuf], suffixes: &[&str]) -> Result<Vec<Source>, Str
         }
     }
     let mut out: Vec<Source> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     for p in found {
         let path = display(&p);
-        if !out.iter().any(|s| s.path == path) {
-            out.push(Source {
-                text: read(&p)?,
-                path,
-            });
+        if seen.insert(path.clone()) {
+            let text = unsaved(&p).map_or_else(|| read(&p), Ok)?;
+            out.push(Source { path, text });
         }
     }
     Ok(out)
@@ -140,17 +148,28 @@ pub(crate) fn walk(dir: &Path, suffixes: &[&str], out: &mut Vec<PathBuf>) -> Res
 /// The stylesheet that an `@import` in the file `from` names. `None` for web
 /// addresses, for paths from the root of a site, and for what is not there.
 pub fn imported(from: &str, url: &str) -> Option<Source> {
+    imported_or(from, url, &|_| None)
+}
+
+/// The same, where `other` has the text of some files, or says with `None`
+/// inside that there is no such file.
+pub fn imported_or(
+    from: &str,
+    url: &str,
+    other: &dyn Fn(&str) -> Option<Option<String>>,
+) -> Option<Source> {
     let url = url.split(['?', '#']).next().unwrap_or(url);
     if url.is_empty() || url.starts_with(['/', '\\']) || url.contains(':') {
         return None;
     }
     let dir = Path::new(from).parent().unwrap_or(Path::new(""));
     let path = ubis_compiler::clean(&dir.join(url));
-    let text = path.is_file().then(|| read(&path).ok())??;
-    Some(Source {
-        path: display(&path),
-        text,
-    })
+    let name = display(&path);
+    let text = match other(&name) {
+        Some(text) => text?,
+        None => path.is_file().then(|| read(&path).ok())??,
+    };
+    Some(Source { path: name, text })
 }
 
 /// Write to a neighbouring file and rename, so readers never see half a file.

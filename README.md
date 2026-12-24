@@ -174,7 +174,8 @@ Load `generated/ubis.css` like any stylesheet and write `class="button danger"`.
 | `ubis lsp` | Language server for editors |
 
 To try Ubis without installing it, use the [playground](https://hexplus.github.io/ubis/). To try it on a project
-without adopting it, run `ubis check .` there: it needs no configuration and no recipes.
+without adopting it, run `ubis check .` there: it needs no configuration and no recipes. For one with old findings,
+`ubis check --since main` shows [only new ones](docs/checking.md#only-what-is-new).
 
 ## Recipes
 

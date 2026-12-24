@@ -5,6 +5,7 @@ mod config;
 pub mod discover;
 pub mod files;
 pub mod fix;
+pub mod known;
 pub mod page;
 pub mod site;
 
@@ -62,12 +63,7 @@ impl Settings {
             .chain([root])
             .filter_map(full)
             .collect();
-        let mut sources = files::read_all(&c.input, &[".ubis.css"])?;
-        for s in &mut sources {
-            if let Some(text) = unsaved(Path::new(&s.path)) {
-                s.text = text;
-            }
-        }
+        let sources = files::read_all_or(&c.input, &[".ubis.css"], unsaved)?;
         let sources = load_imports(sources, &|path| {
             let at = full(path)?;
             allowed.iter().any(|a| at.starts_with(a)).then_some(())?;

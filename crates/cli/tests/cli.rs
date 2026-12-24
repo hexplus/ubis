@@ -1239,3 +1239,139 @@ fn explaining_a_page_with_its_own_styles() {
     );
     assert_eq!(d.code("explain --property color"), 2);
 }
+
+fn codes(d: &Dir, args: &str) -> (Vec<String>, u64) {
+    let o = d.run(&format!("{args} --format json"));
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout)
+        .unwrap_or_else(|_| panic!("{args}\n{}", String::from_utf8_lossy(&o.stderr)));
+    let mut list: Vec<String> = Vec::new();
+    for x in v["diagnostics"].as_array().unwrap() {
+        let file = x["locations"][0]["file"].as_str().unwrap();
+        list.push(format!("{} {file}", x["code"].as_str().unwrap()));
+    }
+    list.sort();
+    (list, v["known"].as_u64().unwrap())
+}
+
+#[test]
+fn known_findings_in_a_file() {
+    let d = Dir::new("baseline");
+    d.write("a.css", ".a { colr: red }\n.b { widht: 1px }");
+    assert_eq!(d.code("check --baseline known.json"), 2, "there is none");
+    assert_eq!(d.code("check --update-baseline"), 2);
+    assert_eq!(d.code("check --strict"), 1);
+    d.ok("check --strict --baseline known.json --update-baseline");
+    let file = d.read("known.json");
+    let text = d.ok("check --strict --baseline known.json");
+    assert!(text.contains("not shown: 2 known finding(s)"), "{text}");
+    // Lines move, and what is new is found.
+    d.write(
+        "a.css",
+        "\r\n.n { top: 0 }\r\n.a { colr: red }\r\n.b { widht: 1px }",
+    );
+    d.ok("check --strict --baseline known.json");
+    d.write("b.css", ".a { colr: red }");
+    assert_eq!(d.code("check --strict --baseline known.json"), 1);
+    let found = codes(&d, "check --baseline known.json");
+    assert_eq!(found, (vec!["UB0004 b.css".to_string()], 2));
+    let sarif = d.run("check --baseline known.json --format sarif").stdout;
+    let sarif = String::from_utf8(sarif).unwrap();
+    assert!(
+        sarif.contains("b.css") && !sarif.contains("a.css"),
+        "{sarif}"
+    );
+    // Checking does not change it.
+    assert_eq!(d.read("known.json"), file);
+    d.write("known.json", "{}");
+    assert_eq!(d.code("check --baseline known.json"), 2);
+}
+
+#[test]
+fn known_findings_of_another_commit() {
+    let d = Dir::new("since");
+    git(&d, &["init", "-q", "-b", "trunk"]);
+    d.write(
+        "a.css",
+        "@import 'gone.css';\n.a { colr: red }\n.used { top: 0 }",
+    );
+    d.write("gone.css", ".g { widht: 1px }");
+    d.write("ui/b.ubis.css", "@recipe b { colr: tan }");
+    d.write("ui/c.css", "@import '../gone.css';");
+    d.write("p.html", "<p class='used'>");
+    git(&d, &["add", "."]);
+    git(&d, &["commit", "-qm", "one"]);
+    let none = |n| (Vec::<String>::new(), n);
+    assert_eq!(codes(&d, "check --since HEAD"), none(3));
+
+    // On a branch, with changes that are not committed.
+    git(&d, &["checkout", "-qb", "work"]);
+    d.write(
+        "a.css",
+        "\n\n@import 'gone.css';\n.used { top: 0 }\n.a { colr: red }",
+    );
+    git(&d, &["commit", "-qam", "two"]);
+    assert_eq!(codes(&d, "check --since trunk"), none(3));
+    d.write("new.css", ".n { colr: red }");
+    assert_eq!(codes(&d, "check --since trunk").0, ["UB0004 new.css"]);
+    assert_eq!(d.code("check --strict --since trunk"), 1);
+    // Only below a directory, and for one file.
+    assert_eq!(codes(&d, "check ui --since trunk"), none(2));
+    assert_eq!(codes(&d, "check a.css --since trunk").0, [""; 0]);
+    fs::remove_file(d.0.join("new.css")).unwrap();
+    // What it imports from elsewhere has a past too.
+    d.write("gone.css", ".g { widht: 1px }\n.h { colr: red }");
+    assert_eq!(
+        codes(&d, "check a.css --since trunk").0,
+        ["UB0004 gone.css"]
+    );
+    let there = Command::new(env!("CARGO_BIN_EXE_ubis"))
+        .args(["check", "c.css", "../a.css", "--strict", "--since", "trunk"])
+        .current_dir(d.0.join("ui"))
+        .output()
+        .unwrap();
+    let there = String::from_utf8(there.stdout).unwrap();
+    assert!(
+        there.contains("`colr`") && !there.contains("`widht`"),
+        "{there}"
+    );
+    git(&d, &["checkout", "-q", "gone.css"]);
+    // What git ignores has none, and is taken as it is.
+    d.write(".git/info/exclude", "dist");
+    d.write("dist/x.css", ".x { colr: red }");
+    assert_eq!(codes(&d, "check . dist/x.css --since trunk"), none(4));
+
+    // What was corrected there in the meantime is not a finding of this branch.
+    git(&d, &["checkout", "-q", "trunk"]);
+    d.write("a.css", "@import 'gone.css';\n.used { top: 0 }");
+    git(&d, &["commit", "-qam", "three"]);
+    git(&d, &["checkout", "-q", "work"]);
+    assert_eq!(codes(&d, "check --since trunk"), none(3));
+
+    // Files that are gone, of every kind.
+    fs::remove_file(d.0.join("gone.css")).unwrap();
+    fs::remove_file(d.0.join("ui/b.ubis.css")).unwrap();
+    let (found, known) = codes(&d, "check --since trunk");
+    assert!(!found.iter().any(|f| f.starts_with("UB0004")), "{found:?}");
+    assert_eq!(known, 1);
+
+    let before = d.read("a.css");
+    assert_eq!(d.code("check --since nothing"), 2);
+    assert_eq!(d.code("check --since=--all"), 2);
+    assert_eq!(d.code("check --since trunk --baseline x.json"), 2);
+    assert_eq!(d.read("a.css"), before);
+}
+
+#[test]
+fn a_change_in_one_file_is_a_finding_in_another() {
+    let d = Dir::new("since-elsewhere");
+    git(&d, &["init", "-q"]);
+    d.write("a.css", ".one { top: 0 }\n.two { left: 0 }");
+    d.write("p.html", "<p class='one two'>");
+    git(&d, &["add", "."]);
+    git(&d, &["commit", "-qm", "one"]);
+    assert_eq!(codes(&d, "check --since HEAD"), (vec![], 0));
+    d.write("a.css", ".one { left: 1px }\n.two { left: 0 }");
+    // The page is as it was.
+    let (found, _) = codes(&d, "check --since HEAD");
+    assert_eq!(found, ["UB5001 p.html"]);
+}
