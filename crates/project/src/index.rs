@@ -55,11 +55,26 @@ impl Place {
     pub fn partial(&self) -> bool {
         self.form == Form::Fixed
     }
+
+    pub(crate) fn form(&self) -> Form {
+        self.form
+    }
+
+    /// Something in markup that is certain.
+    pub(crate) fn plain(source: usize, span: Span) -> Place {
+        Place {
+            source,
+            span,
+            definition: false,
+            doubt: None,
+            form: Form::Plain,
+        }
+    }
 }
 
 /// How a name is written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Form {
+pub(crate) enum Form {
     /// As an identifier of CSS.
     Css,
     /// As it is, in a string or an attribute.
@@ -674,8 +689,38 @@ impl Index {
         Some(&self.sources[i].path)
     }
 
+    /// What a name in the styles of a file stands for, also if it is not there
+    /// any more.
+    pub(crate) fn symbol_in(&self, source: Option<usize>, space: Space, name: &str) -> Symbol {
+        let here = |e: &&Entry| Some(e.place.source) == source;
+        if let Some(e) = self.defined(space, name).find(here) {
+            return self.symbol(e);
+        }
+        let module =
+            |i: &usize| self.sources[*i].path.ends_with(ENDING) && space != Space::Property;
+        Symbol {
+            space,
+            name: name.into(),
+            home: source.filter(module).map(Home::Module),
+        }
+    }
+
+    /// What was not read, and how many files.
+    pub(crate) fn skipped(&self) -> impl Iterator<Item = (&String, &usize)> {
+        self.skipped.iter()
+    }
+
     /// Definitions first, then uses, then what only may be one.
     pub fn places(&self, s: &Symbol) -> Vec<Place> {
+        self.all_places(s, true)
+    }
+
+    /// Without looking for words that may be the name.
+    pub(crate) fn certain(&self, s: &Symbol) -> Vec<Place> {
+        self.all_places(s, false)
+    }
+
+    fn all_places(&self, s: &Symbol, search: bool) -> Vec<Place> {
         let module = match s.home {
             Some(Home::Module(m)) => Some(m),
             _ => None,
@@ -731,7 +776,7 @@ impl Index {
                     form: Form::Fixed,
                 });
             }
-        } else {
+        } else if search {
             self.search(s, &mut out);
         }
         let mut seen = HashSet::new();

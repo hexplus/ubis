@@ -32,7 +32,7 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 | [E3](#e3-a-first-release) | P1 | A first release | | BLOCKED |
 | [V1](#v1-comparison-and-corpus) | P1 | Comparison and corpus | | NOT_STARTED |
 | [V2](#v2-independent-review) | P1 | Independent review of everything above | all | NOT_STARTED |
-| [D2](#d2-impact-of-a-change) | P2 | Impact of a change | U1 | IN_PROGRESS |
+| [D2](#d2-impact-of-a-change) | P2 | Impact of a change | U1 | VERIFIED |
 | [S2](#s2-a-graph-of-what-uses-what) | P2 | A graph of what uses what | | NOT_STARTED |
 | [F1](#f1-a-cache-between-runs) | P2 | A cache between runs | | NOT_STARTED |
 | [E2](#e2-other-build-tools) | P2 | Build tools other than Vite | | NOT_STARTED |
@@ -264,14 +264,20 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 
 - **Description:** Commands that say whether a change keeps all styles, and what a name or file affects.
 - **Accepted when:** answers name what is unknown.
-- **Source:** `crates/analysis/src/same.rs`, `crates/project/src/verify.rs`, `crates/cli/src/verify.rs`
-- **Tests:** `tests/browser/verify.test.mjs`; the tests in `same.rs`; `a_changed_stylesheet_is_compared` and
-  `everything_since_a_commit_is_compared` in `crates/cli/tests/cli.rs`; `crates/cli/tests/fuzz.rs`
+- **Source:** `crates/analysis/src/same.rs`, `crates/project/src/verify.rs`, `impact.rs`, `crates/cli/src/verify.rs`,
+  `impact.rs`
+- **Tests:** `tests/browser/verify.test.mjs`, `impact.test.mjs`; the tests in `same.rs`; `a_changed_stylesheet_is_compared` and
+  `everything_since_a_commit_is_compared` and `what_a_name_reaches` in `crates/cli/tests/cli.rs`;
+  `crates/cli/tests/fuzz.rs`
 - **Evidence:** With 34 seeds, about 600 random changes each that `ubis verify` calls the same look the same in three
   engines. The comparison found that the kernel knew the specificity of `&` with a pseudo-element wrongly, and that
   `revert-rule` depends on how rules are divided. What `ubis optimize` makes of Bootstrap, Bulma, Semantic UI,
   Foundation, Animate.css, Materialize, KaTeX and Milligram is proven to be the same, in 0.05 to 0.25 seconds.
-- **Remaining:** What a name or file affects.
+  With 40 seeds of 250 random pages each, every element that looks different after one declaration changed is in the
+  answer of `ubis impact`, or the answer says that something is not known, which is the case for about one in 40. The
+  first runs found that an animation can set what is inherited. An answer takes 0.1 s in VitePress and 0.8 to 1.8 s in
+  AdminLTE.
+- **Remaining:** Recipes are not followed.
 
 ## E1: SARIF
 

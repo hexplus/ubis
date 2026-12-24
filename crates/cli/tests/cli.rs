@@ -1658,3 +1658,134 @@ fn everything_since_a_commit_is_compared() {
     assert_eq!(d.code("verify --since HEAD sub"), 0);
     assert_eq!(d.code("verify --since nope"), 2);
 }
+
+/// The rules, the elements and what is not known, each on a line.
+fn reached(d: &Dir, args: &str) -> Vec<String> {
+    let v: serde_json::Value =
+        serde_json::from_str(&d.ok(&format!("impact {args} --format json"))).unwrap();
+    let list = |key: &str| v[key].as_array().unwrap().clone();
+    let place = |p: &serde_json::Value| {
+        let l = &p["location"];
+        let sure = if p["possible"].is_null() { "" } else { "?" };
+        format!("{}:{}{sure}", l["file"].as_str().unwrap(), l["line"])
+    };
+    let mut out = Vec::new();
+    for r in list("rules") {
+        let old = if r["before"] == true { "old " } else { "" };
+        let through: Vec<_> = r["through"].as_array().unwrap().iter().collect();
+        out.push(
+            format!("{old}{} {through:?}", r["rule"].as_str().unwrap())
+                .replace('"', "")
+                .replace("String(", "")
+                .replace(')', ""),
+        );
+    }
+    for e in list("elements") {
+        let how: String = [("themselves", '='), ("inside", '>'), ("after", '+')]
+            .iter()
+            .filter(|(k, _)| e[k] == true)
+            .map(|k| k.1)
+            .collect();
+        let places: Vec<String> = e["places"].as_array().unwrap().iter().map(place).collect();
+        out.push(format!(
+            "{} {how} {}",
+            e["name"].as_str().unwrap(),
+            places.join(" ")
+        ));
+    }
+    for u in list("uses") {
+        out.push(format!(
+            "{} in {}",
+            u["name"].as_str().unwrap(),
+            place(&u["place"])
+        ));
+    }
+    out.extend(
+        list("unknown")
+            .iter()
+            .map(|u| u.as_str().unwrap().to_string()),
+    );
+    out
+}
+
+#[test]
+fn what_a_name_reaches() {
+    let d = Dir::new("impact");
+    d.write(
+        "a.css",
+        ":root { --gap: 1px; --wide: calc(2 * var(--gap)) }\n\
+         .card { padding: var(--wide) }\n\
+         .card > p { margin: 0 }\n\
+         .big { @apply card; }\n\
+         @keyframes grow { to { width: var(--gap) } }\n\
+         .x { animation: grow 1s }\n\
+         [data-y] { color: red }\n",
+    );
+    d.write(
+        "m.module.css",
+        ".row { composes: card from global; top: 0 }",
+    );
+    d.write(
+        "p.jsx",
+        "import s from './m.module.css';\n\
+         <b className={s.row} />;\n\
+         <b className=\"card\" style={{ top: 'var(--gap)' }} />;\n\
+         f('card');\n\
+         <b className=\"big\" />;",
+    );
+    assert_eq!(
+        reached(&d, "--gap"),
+        [
+            ":root [--gap]",
+            "@keyframes grow / to [--gap]",
+            ".card [--gap, --wide]",
+            ".x [--gap, @grow]",
+            ".big [--gap, --wide, .card]",
+            ".row [--gap, --wide, .card]",
+            ".big => p.jsx:5",
+            ".card = p.jsx:3 p.jsx:4?",
+            ".row => p.jsx:2",
+            ".x => ",
+            "--gap in p.jsx:3",
+        ],
+    );
+    assert_eq!(
+        reached(&d, "a.css:3"),
+        [".card > p []", ".card > p.jsx:3 p.jsx:4?"]
+    );
+    assert_eq!(
+        reached(&d, "a.css:7"),
+        ["[data-y] []", "`[data-y]` can be any element"]
+    );
+    assert_eq!(reached(&d, "m.module.css"), [".row []", ".row => p.jsx:2"]);
+    for wrong in ["", ".nope", "nope.css", "a.css:99", "--of a.css .card"] {
+        assert_eq!(d.code(&format!("impact {wrong}")), 2, "{wrong}");
+    }
+
+    // What a change reaches, also by what is gone.
+    git(&d, &["init", "-q"]);
+    git(&d, &["add", "."]);
+    git(&d, &["commit", "-qm", "x"]);
+    assert_eq!(reached(&d, "--since HEAD"), [""; 0]);
+    let css = d.read("a.css").replace("margin: 0", "margin: 1px");
+    let css = css.replace(".big { @apply card; }", "");
+    d.write("a.css", &css.replace('\n', "\r\n"));
+    fs::remove_file(d.0.join("m.module.css")).unwrap();
+    assert_eq!(
+        reached(&d, "--since HEAD"),
+        [
+            "old .card > p []",
+            ".card > p []",
+            "old .big []",
+            "old .row []",
+            ".big => p.jsx:5",
+            ".card > p.jsx:3 p.jsx:4?",
+            ".row => ",
+            "m.module.css: the file is gone; all of it counts",
+        ]
+    );
+    assert!(
+        d.ok("impact --since HEAD")
+            .contains("a.css:3:1 (as it was)  .card > p { margin: 0 }")
+    );
+}

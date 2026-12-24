@@ -65,7 +65,7 @@ pub fn run(a: &RenameArgs) -> Result<bool> {
 }
 
 /// The one thing that is called so.
-fn one(index: &Index, name: &str, of: Option<&Path>) -> Result<Symbol> {
+pub fn one(index: &Index, name: &str, of: Option<&Path>) -> Result<Symbol> {
     let mut all = index.named(name)?;
     if let Some(of) = of {
         let of = ubis_project::files::display(&ubis_compiler::clean(of));

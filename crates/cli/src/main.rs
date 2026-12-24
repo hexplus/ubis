@@ -3,6 +3,7 @@
 //! Exit codes: 0 success, 1 findings that fail the command, 2 usage or I/O.
 
 mod fix;
+mod impact;
 mod rename;
 mod report;
 mod verify;
@@ -52,6 +53,8 @@ enum Command {
     /// Give a class, an ID, a custom property or an animation another name, in
     /// styles, markup and scripts
     Rename(rename::RenameArgs),
+    /// Show what a class, a custom property, a file or a change reaches
+    Impact(impact::ImpactArgs),
     /// Prove that a changed stylesheet gives every element the same styles, or
     /// say what may be different
     Verify(verify::VerifyArgs),
@@ -259,6 +262,7 @@ fn run(command: Command) -> Result<bool> {
         Command::Check(a) => check_command(&a),
         Command::Fix(a) => fix::run(&a),
         Command::Rename(a) => rename::run(&a),
+        Command::Impact(a) => impact::run(&a),
         Command::Verify(a) => verify::run(&a),
         Command::Compile(a) => compile_once(&a),
         Command::Watch(a) => watch(&a),

@@ -168,6 +168,7 @@ Load `generated/ubis.css` like any stylesheet and write `class="button danger"`.
 | `ubis check` | Checks any [project](docs/checking.md): its CSS, and the classes in its markup. Writes nothing |
 | `ubis fix` | [Corrects](docs/corrections.md) what is found, where it is proven that browsers show the same, and lists what else could be corrected |
 | `ubis rename` | [Renames](docs/renaming.md) a class, an ID, a custom property or an animation in all files, and lists the places that need a look |
+| `ubis impact` | Shows [what depends](docs/impact.md) on a class, a custom property, a rule or a file, or on what a branch changed |
 | `ubis verify` | [Proves](docs/verifying.md) that a changed stylesheet gives every element the same styles, or says what is in the way |
 | `ubis compile`, `ubis watch` | Writes the CSS, a source map, a manifest and a typed helper, once or on every change |
 | `ubis explain` | Says which declaration wins for a property, and why |
@@ -274,7 +275,7 @@ that is tested.
 
 | | |
 | --- | --- |
-| Use | [Language and settings](docs/language.md), [`explain`](docs/explain.md), [renaming](docs/renaming.md), [verifying](docs/verifying.md), [diagnostics](docs/diagnostics.md), [editors](docs/editors.md), [migrating a project](docs/migration.md) |
+| Use | [Language and settings](docs/language.md), [`explain`](docs/explain.md), [renaming](docs/renaming.md), [impact](docs/impact.md), [verifying](docs/verifying.md), [diagnostics](docs/diagnostics.md), [editors](docs/editors.md), [migrating a project](docs/migration.md) |
 | State | [Audit and open work](docs/audit/IMPLEMENTATION_TRACKER.md), [status and limits](docs/status.md), [measurements](docs/benchmarks.md), [releasing](docs/releasing.md) |
 | How it works | [Cascade model](docs/cascade-model.md), [safety model](docs/safety-model.md), [prior art](docs/prior-art.md) |
 | For agents | [llms.txt](llms.txt) to use Ubis, [AGENTS.md](AGENTS.md) to work on it |

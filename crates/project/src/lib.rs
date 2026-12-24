@@ -5,6 +5,7 @@ mod config;
 pub mod discover;
 pub mod files;
 pub mod fix;
+pub mod impact;
 pub mod index;
 pub mod known;
 pub mod modules;

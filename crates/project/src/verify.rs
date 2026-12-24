@@ -124,11 +124,17 @@ pub fn since(
             } else {
                 Answer::Unclear(why.into())
             };
+            let one = |text: Option<&String>| {
+                let text = text.cloned();
+                let path = path.clone();
+                text.map(|text| Source { path, text }).into_iter().collect()
+            };
+            let (old, new) = (one(a), one(b));
             out.files.push(Compared {
                 path,
                 answer,
-                old: Vec::new(),
-                new: Vec::new(),
+                old,
+                new,
             });
             continue;
         }

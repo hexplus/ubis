@@ -309,7 +309,7 @@ fn registered() -> Found {
 }
 
 /// Does an element take this from its parent, if nothing sets it?
-fn inherits(property: &str) -> Tri {
+pub fn inherits(property: &str) -> Tri {
     if property.starts_with("--") || INHERITED.binary_search(&property).is_ok() {
         Tri::Yes
     } else if UNSURE.binary_search(&property).is_ok() || !is_property(property) {

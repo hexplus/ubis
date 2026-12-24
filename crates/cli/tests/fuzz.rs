@@ -19,6 +19,7 @@ use ubis_project::discover::Found;
 use ubis_project::{
     Config,
     fix::{Choice, plan},
+    impact::{Start, impact},
     index::Index,
     site,
 };
@@ -494,6 +495,8 @@ fn names_in_broken_input_can_be_renamed() {
             ..Found::default()
         };
         let index = Index::new(found, &|_| None);
+        let files: Vec<Start> = (0..index.sources.len()).map(Start::File).collect();
+        impact(&index, &files);
         for (i, s) in index.sources.iter().enumerate() {
             let at = boundary(&s.text, r.below(s.text.len() + 1));
             let Some((symbol, span)) = index.at(i, at) else {
@@ -501,6 +504,11 @@ fn names_in_broken_input_can_be_renamed() {
             };
             assert!(span.start <= at && at <= span.end);
             let places = index.places(&symbol);
+            let starts = [Start::Name(symbol.clone()), Start::Place(i, at)];
+            let reached = impact(&index, &starts);
+            for r in &reached.rules {
+                assert!(index.sources[r.at.source].text.is_char_boundary(r.at.start));
+            }
             for p in &places {
                 let _ = p.span.of(&index.sources[p.source].text);
                 index.rule(p);
