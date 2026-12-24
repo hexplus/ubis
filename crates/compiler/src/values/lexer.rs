@@ -135,8 +135,8 @@ impl<'a> Lexer<'a> {
                 Kind::Number
             }
             c if word(c) || c == '#' => {
-                self.at = run(start + 1, |c| c.is_alphanumeric() || c == '_' || c == '$')
-                    .max(start + c.len_utf8());
+                let rest = start + c.len_utf8();
+                self.at = run(rest, |c| c.is_alphanumeric() || c == '_' || c == '$');
                 Kind::Word
             }
             '\'' if self.apostrophe() => {
