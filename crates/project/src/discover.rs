@@ -97,11 +97,12 @@ fn below(dirs: &[PathBuf]) -> impl Fn(&Path) -> bool {
 fn sort(
     list: Vec<(PathBuf, bool)>,
     skip: &dyn Fn(&Path) -> bool,
-    read: &dyn Fn(&Path) -> Result<String, String>,
+    read: &(dyn Fn(&Path) -> Result<String, String> + Sync),
     out: &mut Found,
 ) -> Result<(), String> {
     let list = list.into_iter().map(|(p, named)| (clean(&p), named));
     let mut seen = HashSet::new();
+    let mut open = Vec::new();
     for (path, named) in list {
         let name = files::display(&path);
         let ends = |list: &[&str]| list.iter().any(|e| name.ends_with(e));
@@ -127,11 +128,16 @@ fn sort(
             out.extended.push(path);
             continue;
         }
-        let text = match read(&path) {
+        open.push((path, name, named));
+    }
+    let texts = files::each(&open, |(path, ..)| read(path));
+    for ((_, name, named), text) in open.into_iter().zip(texts) {
+        let text = match text {
             Ok(text) => text,
             Err(e) if named => return Err(e),
             Err(_) => {
-                leave("not readable as text, or larger than 32 MiB");
+                let why = "not readable as text, or larger than 32 MiB";
+                *out.skipped.entry(why.into()).or_default() += 1;
                 continue;
             }
         };
@@ -178,9 +184,11 @@ fn tracked(dir: &Path) -> Option<Vec<PathBuf>> {
         .split('\0')
         .filter(|n| !n.is_empty() && !n.split('/').any(|d| d == "node_modules"))
         .map(|n| dir.join(n))
-        // Deleted, or a link that could lead anywhere.
-        .filter(|p: &PathBuf| p.symlink_metadata().is_ok_and(|m| m.is_file()))
         .collect();
+    // Not what is deleted, nor a link that could lead anywhere.
+    let file = |p: &PathBuf| p.symlink_metadata().is_ok_and(|m| m.is_file());
+    let mut there = files::each(&list, file).into_iter();
+    list.retain(|_| there.next() == Some(true));
     list.sort();
     Some(list)
 }

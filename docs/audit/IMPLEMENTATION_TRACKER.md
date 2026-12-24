@@ -34,7 +34,7 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 | [V2](#v2-independent-review) | P1 | Independent review of everything above | all | NOT_STARTED |
 | [D2](#d2-impact-of-a-change) | P2 | Impact of a change | U1 | VERIFIED |
 | [S2](#s2-a-graph-of-what-uses-what) | P2 | A graph of what uses what | | NOT_STARTED |
-| [F1](#f1-a-cache-between-runs) | P2 | A cache between runs | | NOT_STARTED |
+| [F1](#f1-a-cache-between-runs) | P2 | A cache between runs | | DEFERRED |
 | [E2](#e2-other-build-tools) | P2 | Build tools other than Vite | | NOT_STARTED |
 | [E4](#e4-mcp-server) | P2 | MCP server | D2 | VERIFIED |
 | [S3](#s3-unused-tokens-and-keyframes) | P3 | Unused tokens and keyframes in recipes | S2 | NOT_STARTED |
@@ -241,9 +241,11 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 
 - **Description:** Do not repeat work for files that did not change.
 - **Accepted when:** output is identical with and without it after random edits, and it is measurably faster.
-- **Source:** `crates/project/src/lib.rs`
-- **Tests, evidence:** none yet.
-- **Remaining:** everything. It may not be worth it: 4,000 recipes take under a second.
+- **Source:** `files::each` in `crates/project/src/files.rs`, `Styles` in `site.rs`
+- **Evidence:** Measured first: 20,000 files took 7.6 s, and more than half of it was repeated or waited for within one
+  run. Reading by several threads and remembering answers about classes makes it 3.7 s, with the same output in eleven
+  projects. What a cache on disk could save on top is small; [ADR 10](../adr/0010-no-cache.md).
+- **Remaining:** Deferred until there is a project for which this is too slow.
 
 ## D1: Editors
 

@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use ubis_analysis::Source;
 
 /// Generous for a stylesheet; keeps a wrong path from exhausting memory.
@@ -116,6 +117,41 @@ pub fn read_text(paths: &[PathBuf], skip: &Path) -> Result<Vec<Source>, String> 
     Ok(out)
 }
 
+/// `f` of each, in the same order, by several threads at once. The first run
+/// in a project mostly waits for the disk, and for programs that watch it.
+pub(crate) fn each<T: Sync, R: Send>(list: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    // For less, starting threads takes longer.
+    const FEW: usize = 32;
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(16));
+    if list.len() < FEW || threads == 1 {
+        return list.iter().map(f).collect();
+    }
+    let next = AtomicUsize::new(0);
+    let work = || {
+        let mut out = Vec::new();
+        loop {
+            let i = next.fetch_add(1, Ordering::Relaxed);
+            let Some(item) = list.get(i) else {
+                return out;
+            };
+            out.push((i, f(item)));
+        }
+    };
+    let mut all: Vec<(usize, R)> = std::thread::scope(|s| {
+        let others: Vec<_> = (1..threads).map(|_| s.spawn(work)).collect();
+        let mut all = work();
+        for o in others {
+            match o.join() {
+                Ok(part) => all.extend(part),
+                Err(e) => std::panic::resume_unwind(e),
+            }
+        }
+        all
+    });
+    all.sort_unstable_by_key(|(i, _)| *i);
+    all.into_iter().map(|(_, r)| r).collect()
+}
+
 /// What identifies an existing file, however its path is spelled.
 pub fn identity(path: &Path) -> Option<PathBuf> {
     path.canonicalize().ok()
@@ -191,4 +227,16 @@ pub fn write(path: &Path, text: &str) -> Result<(), String> {
         let _ = fs::remove_file(&temp);
         fail(e)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn several_threads_keep_the_order() {
+        for n in [0, 1, 31, 32, 5_000] {
+            let list: Vec<usize> = (0..n).collect();
+            let want: Vec<usize> = (0..n).map(|i| i * 2).collect();
+            assert_eq!(super::each(&list, |i| i * 2), want);
+        }
+    }
 }

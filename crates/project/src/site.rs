@@ -7,6 +7,7 @@ use crate::{Config, Settings, files};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, PoisonError, RwLock};
 use ubis_analysis::check::{analyze_linked, syntax};
 use ubis_analysis::effects::{Effects, Shadow};
 use ubis_analysis::imports::{Linked, link};
@@ -119,9 +120,11 @@ pub(crate) fn check_with(mut found: Found, config: &Config, texts: &Texts) -> Re
     let irs = build_each(&linked);
     let styles = Styles::new(&linked, &irs, &parts);
     let toggled = toggled(&markup);
-    for (i, file) in markup.iter().enumerate() {
-        without_effect(first + i, file, &styles, &toggled, &mut found);
-    }
+    let numbered: Vec<_> = markup.iter().enumerate().collect();
+    let each = files::each(&numbered, |(i, file)| {
+        without_effect(first + i, file, &styles, &toggled)
+    });
+    found.extend(each.into_iter().flatten());
 
     let mut recipes = Vec::new();
     let mut complete = true;
@@ -233,6 +236,20 @@ struct Styles<'a> {
     patterns: Vec<usize>,
     /// Those in a component, which are for this one alone.
     own: HashMap<&'a str, Vec<usize>>,
+    /// What those for all markup say about a class with these others. The same
+    /// classes are written many times in a project.
+    said: RwLock<HashMap<String, Said>>,
+}
+
+/// What stylesheets say about a class.
+#[derive(Clone)]
+enum Said {
+    /// None of them has it.
+    Nothing,
+    /// It does something, or that cannot be excluded.
+    Matters,
+    /// All that have it say that it does nothing. The first of them says why.
+    Useless(usize, Arc<Shadow>),
 }
 
 impl<'a> Styles<'a> {
@@ -242,6 +259,7 @@ impl<'a> Styles<'a> {
             by_class: HashMap::new(),
             patterns: Vec::new(),
             own: HashMap::new(),
+            said: RwLock::default(),
         };
         for (i, &root) in linked.roots.iter().enumerate() {
             let path = &linked.sources[root].path;
@@ -266,17 +284,47 @@ impl<'a> Styles<'a> {
 
     /// What `class` does nothing for, with the stylesheet that says so, if no
     /// stylesheet for this file says otherwise.
-    fn shadow(&self, path: &str, class: &str, others: &[&str]) -> Option<(usize, Shadow)> {
-        let shared = self.by_class.get(class).into_iter().flatten();
-        let own = || self.own.get(path).into_iter().flatten();
-        let mut patterns = self.patterns.iter().chain(own());
-        if patterns.any(|i| self.effects[*i].matched(class)) {
+    fn shadow(&self, path: &str, class: &str, others: &[&str]) -> Option<(usize, Arc<Shadow>)> {
+        let own = match self.own.get(path) {
+            Some(own) => self.ask(own, own, class, others),
+            None => Said::Nothing,
+        };
+        if matches!(own, Said::Matters) {
             return None;
         }
-        let mut out = None;
-        for &i in shared.chain(own().filter(|i| self.effects[**i].knows(class))) {
-            let shadow = self.effects[i].shadow(class, others)?;
-            out = out.or(Some((i, shadow)));
+        // No class has a space in it.
+        let key = format!("{class} {}", others.join(" "));
+        let known = self
+            .said
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&key)
+            .cloned();
+        let shared = known.unwrap_or_else(|| {
+            let list = self.by_class.get(class).map_or(&[][..], Vec::as_slice);
+            let said = self.ask(&self.patterns, list, class, others);
+            let mut all = self.said.write().unwrap_or_else(PoisonError::into_inner);
+            all.insert(key, said.clone());
+            said
+        });
+        match (shared, own) {
+            (Said::Matters, _) => None,
+            (Said::Useless(i, s), _) | (_, Said::Useless(i, s)) => Some((i, s)),
+            _ => None,
+        }
+    }
+
+    fn ask(&self, patterns: &[usize], list: &[usize], class: &str, others: &[&str]) -> Said {
+        if patterns.iter().any(|i| self.effects[*i].matched(class)) {
+            return Said::Matters;
+        }
+        let mut out = Said::Nothing;
+        for &i in list.iter().filter(|i| self.effects[**i].knows(class)) {
+            match self.effects[i].shadow(class, others) {
+                None => return Said::Matters,
+                Some(s) if matches!(out, Said::Nothing) => out = Said::Useless(i, Arc::new(s)),
+                Some(_) => {}
+            }
         }
         out
     }
@@ -431,8 +479,8 @@ fn without_effect(
     file: &Source,
     styles: &Styles,
     toggled: &HashSet<&str>,
-    out: &mut Vec<Diagnostic>,
-) {
+) -> Vec<Diagnostic> {
+    let mut out: Vec<Diagnostic> = Vec::new();
     // Where braces in a string are expressions.
     let braces = [".svelte", ".astro"].iter().any(|e| file.path.ends_with(e));
     let mut before: HashMap<String, usize> = HashMap::new();
@@ -475,6 +523,7 @@ fn without_effect(
             out.push(finding(source, class, &names, &shadow, &styles.effects[i]));
         }
     }
+    out
 }
 
 fn finding(

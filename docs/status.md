@@ -72,7 +72,7 @@ Windows (Node 26). The VS Code extension is tested on Linux only.
 - With `split`, elements that combine classes from two files are only checked in static markup.
 - Graph output does not exist.
 - Editors other than VS Code have not been tried. Recipes cannot be renamed.
-- Nothing is cached between runs; see [measurements](benchmarks.md).
+- Nothing is cached between runs; 20,000 files take about 4 seconds. See [measurements](benchmarks.md).
 - Tokens that nothing uses are kept.
 - Diagnostics have not been evaluated on a labeled corpus.
 - Nothing is published: no npm packages, no extension, no release.
