@@ -3,7 +3,7 @@
 
 use crate::validity::Problem;
 use crate::validity_data::WIDE;
-use ubis_syntax::{AtRule, Item, Kind, Span, Token, lex};
+use ubis_syntax::{AtRule, Declaration, Item, Kind, Span, Token, lex};
 
 /// Browsers skip these inside of a style rule.
 const OUTSIDE: [&str; 12] = [
@@ -50,6 +50,7 @@ fn problem(code: &'static str, message: String, span: Span, help: &str) -> Probl
         help: (!help.is_empty()).then(|| help.into()),
         planned: false,
         note: None,
+        edit: None,
     }
 }
 
@@ -251,10 +252,16 @@ pub fn keyframe(prelude: Span, src: &str) -> Option<Problem> {
                 }
                 Kind::Number(_) => {
                     let n = t.span.of(text);
-                    (
-                        format!("`{n}` is not a percentage"),
-                        format!("write `{n}%`"),
-                    )
+                    let m = format!("`{n}` is not a percentage, so browsers skip this keyframe");
+                    let start = prelude.start + t.span.start;
+                    let edit = percentage(t).then(|| {
+                        let place = Span::new(start, start + n.len());
+                        (place, format!("{n}%"))
+                    });
+                    return Some(Problem {
+                        edit,
+                        ..problem("UB0012", m, prelude, &format!("write `{n}%`"))
+                    });
                 }
                 _ => (
                     format!("`{}` does not say when in the animation", t.span.of(text)),
@@ -277,7 +284,15 @@ pub fn keyframe(prelude: Span, src: &str) -> Option<Problem> {
 }
 
 /// `!important` among keyframes.
-pub fn important(name: &str, span: Span) -> Problem {
-    let m = format!("browsers skip `{name}` here, because `!important` cannot be in keyframes");
-    problem("UB0012", m, span, "remove `!important`")
+pub fn important(d: &Declaration, src: &str) -> Problem {
+    let m = format!(
+        "browsers skip `{}` here, because `!important` cannot be in keyframes",
+        d.name
+    );
+    let rest = &src[d.value.end..d.span.end];
+    let end = d.value.end + rest.trim_end_matches(';').len();
+    Problem {
+        edit: Some((Span::new(d.value.end, end), String::new())),
+        ..problem("UB0012", m, d.span, "remove `!important`")
+    }
 }

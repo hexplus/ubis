@@ -41,6 +41,24 @@ pub struct Label {
     pub text: String,
 }
 
+/// Text to put in the place of other text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Edit {
+    /// Index into the source list.
+    pub source: usize,
+    pub span: Span,
+    pub text: String,
+}
+
+/// Edits that belong together. See `docs/corrections.md`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Fix {
+    /// Browsers show the same as before. Otherwise it brings back what was
+    /// probably meant, and pages change.
+    pub safe: bool,
+    pub edits: Vec<Edit>,
+}
+
 #[derive(Clone, Debug)]
 pub struct Diagnostic {
     /// Stable identifier, listed in `docs/diagnostics.md`.
@@ -58,6 +76,8 @@ pub struct Diagnostic {
     pub help: Option<String>,
     /// A name at the first label, and what was probably meant.
     pub typo: Option<(String, String)>,
+    /// What else would correct it; ask [`Diagnostic::correction`].
+    pub fix: Option<Fix>,
 }
 
 impl Diagnostic {
@@ -83,6 +103,7 @@ impl Diagnostic {
             notes: Vec::new(),
             help: None,
             typo: None,
+            fix: None,
         }
     }
 
@@ -141,6 +162,52 @@ impl Diagnostic {
         self
     }
 
+    pub fn fix(mut self, safe: bool, edits: Vec<Edit>) -> Self {
+        self.fix = Some(Fix { safe, edits });
+        self
+    }
+
+    /// The edits that correct it in all its places, if one can be named.
+    pub fn correction(&self, sources: &[Source]) -> Option<Fix> {
+        let places = || {
+            let rest = self.labels[1..].iter().chain(&self.more);
+            let all = rest.filter(|_| self.grouped);
+            self.labels[..1].iter().chain(all)
+        };
+        let mut fix = match (&self.fix, &self.typo) {
+            (Some(f), _) => f.clone(),
+            (None, Some((wrong, right))) => {
+                let edit = |l: &Label| {
+                    let at = find_name(l.span.of(&sources[l.source].text), wrong)?;
+                    let start = l.span.start + at;
+                    Some(Edit {
+                        source: l.source,
+                        span: Span::new(start, start + wrong.len()),
+                        text: right.clone(),
+                    })
+                };
+                Fix {
+                    safe: false,
+                    edits: places().filter_map(edit).collect(),
+                }
+            }
+            _ => return None,
+        };
+        if self.grouped {
+            // Some places may have been ignored since.
+            let mut kept: Vec<_> = places()
+                .map(|l| (l.source, l.span.start, l.span.end))
+                .collect();
+            kept.sort_unstable();
+            fix.edits.retain(|e| {
+                let after = kept.partition_point(|k| (k.0, k.1) <= (e.source, e.span.start));
+                let place = after.checked_sub(1).map(|i| kept[i]);
+                place.is_some_and(|(source, _, end)| source == e.source && end >= e.span.end)
+            });
+        }
+        (!fix.edits.is_empty()).then_some(fix)
+    }
+
     pub fn render(&self, sources: &[Source]) -> String {
         let level = self.severity.name();
         let sure = match self.confidence {
@@ -189,8 +256,28 @@ impl Diagnostic {
             }).collect::<Vec<_>>(),
             "notes": self.said(),
             "help": self.help,
+            "fix": self.correction(sources).map(|f| json!({
+                "kind": if f.safe { "safe" } else { "suggested" },
+                "edits": f.edits.iter().map(|e| json!({
+                    "file": sources[e.source].path,
+                    "start": e.span.start, "end": e.span.end, "text": e.text,
+                })).collect::<Vec<_>>(),
+            })),
         })
     }
+}
+
+/// Position of a name, not as part of a longer one.
+fn find_name(text: &str, name: &str) -> Option<usize> {
+    let part = |c: char| c.is_alphanumeric() || c == '-' || c == '_';
+    let alone =
+        |i: &usize| !text[..*i].ends_with(part) && !text[i + name.len()..].starts_with(part);
+    let first = text.match_indices(name).map(|(i, _)| i).find(alone);
+    // As it was written, where the finding says it in small letters.
+    first.or_else(|| {
+        let lower = text.to_ascii_lowercase();
+        lower.match_indices(name).map(|(i, _)| i).find(alone)
+    })
 }
 
 /// Add "did you mean" when something close exists.

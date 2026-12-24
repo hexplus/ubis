@@ -13,9 +13,10 @@
 | Properties, values, units, selectors, conditions and at-rules that no browser accepts | Yes; compared with browsers on random ones, and tried on published stylesheets. Not every mistake is noticed |
 | Checking any [project](checking.md) without configuration | Yes; tried on ten public ones. Classes without effect are compared with browsers on random pages |
 | Checking classes in markup | Yes, with conditions; variables are not followed |
+| [Correcting](corrections.md) what is found | Yes; what is called safe is compared with browsers on random pages |
 | Ignoring findings, severity for a project, SARIF | Yes |
 | Conflict analysis between composed recipes | Yes |
-| `init`, `check`, `compile`, `watch`, `analyze`, `optimize` | Yes |
+| `init`, `check`, `fix`, `compile`, `watch`, `analyze`, `optimize` | Yes |
 | `explain`, for recipes, any CSS, and elements of an HTML file | Yes; compared with browsers on random pages |
 | Rewrites OPT001 to OPT003 with verification | Yes |
 | Vite plugin: hot updates, overlay, build errors, `vite build --watch` | Yes; not published |
@@ -62,7 +63,7 @@ Windows (Node 26). The VS Code extension is tested on Linux only.
 - Leaving out variants does little for applications whose variants arrive as data; see
   [ADR 6](adr/0006-pruning.md).
 - With `split`, elements that combine classes from two files are only checked in static markup.
-- Graph output does not exist. The only automatic correction is for misspelled names, in editors.
+- Graph output does not exist.
 - Editors other than VS Code have not been tried. Renaming and finding references are not supported.
 - Nothing is cached between runs; see [measurements](benchmarks.md).
 - Tokens that nothing uses are kept.

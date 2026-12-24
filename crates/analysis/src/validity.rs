@@ -3,7 +3,7 @@
 //! them accepts it, and what cannot be judged is left alone. A newer browser may
 //! accept more, which is why most findings are only possible.
 
-use crate::diagnostic::{Diagnostic, Severity, suggest};
+use crate::diagnostic::{Diagnostic, Edit, Fix, Severity, distance, suggest};
 use crate::matching::unknown_pseudos;
 use crate::validity_data::{
     AT_RULES, COLORS, FUNCTIONS, KNOWN, PROPERTIES, PSEUDO_CLASSES, PSEUDO_ELEMENTS, SPECIFIED,
@@ -86,7 +86,7 @@ impl<'a> Checker<'a> {
             match item {
                 Item::Declaration(d) if place == Place::Style => {
                     if self.keyframe && d.important {
-                        let p = at_rules::important(&d.name, d.span);
+                        let p = at_rules::important(d, self.src);
                         self.problems(vec![p]);
                     }
                     let asked = |t: &&str| t.to_ascii_lowercase().contains(&d.name);
@@ -155,12 +155,33 @@ impl<'a> Checker<'a> {
 
     /// Report it, or count it if the same was said before.
     fn report(&mut self, key: String, span: Span, make: impl FnOnce() -> Diagnostic) {
+        self.report_with(key, span, None, make);
+    }
+
+    fn report_with(
+        &mut self,
+        key: String,
+        span: Span,
+        edit: Option<(Span, String)>,
+        make: impl FnOnce() -> Diagnostic,
+    ) {
+        let source = self.source;
+        let edit = edit.map(|(span, text)| Edit { source, span, text });
         if let Some(&i) = self.seen.get(&key) {
-            self.found[i].also(self.source, span, "here too");
+            let d = &mut self.found[i];
+            d.also(source, span, "here too");
+            if let (Some(f), Some(e)) = (&mut d.fix, edit) {
+                f.edits.push(e);
+            }
             return;
         }
         self.seen.insert(key, self.found.len());
-        self.found.push(make());
+        let mut d = make();
+        d.fix = edit.map(|e| Fix {
+            safe: false,
+            edits: vec![e],
+        });
+        self.found.push(d);
     }
 
     fn at_rule(&mut self, name: &str, span: Span) {
@@ -268,12 +289,14 @@ impl<'a> Checker<'a> {
         };
         let (_, takes, words) = PROPERTIES[i];
         let tokens = &self.sheet.tokens[d.value_tokens.clone()];
-        let Some(problem) = judge(&d.name, takes, WORDS[words as usize], tokens, self.src) else {
+        let Some(mut problem) = judge(&d.name, takes, WORDS[words as usize], tokens, self.src)
+        else {
             return;
         };
         let value = normalize(d.value.of(self.src));
         let span = problem.span.unwrap_or(d.span);
-        self.report(format!("{}:{value}", d.name), span, || {
+        let edit = problem.edit.take();
+        self.report_with(format!("{}:{value}", d.name), span, edit, || {
             problem
                 .diagnostic(source, span)
                 .note("browsers skip this declaration")
@@ -282,9 +305,10 @@ impl<'a> Checker<'a> {
 
     fn problems(&mut self, problems: Vec<Problem>) {
         let source = self.source;
-        for p in problems {
+        for mut p in problems {
             let span = p.span.unwrap_or_default();
-            self.report(format!("{} {}", p.code, p.message), span, || {
+            let edit = p.edit.take();
+            self.report_with(format!("{} {}", p.code, p.message), span, edit, || {
                 p.diagnostic(source, span)
             });
         }
@@ -365,6 +389,8 @@ pub(crate) struct Problem {
     pub planned: bool,
     /// What follows from it.
     pub note: Option<&'static str>,
+    /// What to write, and where.
+    pub edit: Option<(Span, String)>,
 }
 
 impl Problem {
@@ -404,6 +430,7 @@ fn problem(code: &'static str, message: String) -> Problem {
         help: None,
         planned: false,
         note: None,
+        edit: None,
     }
 }
 
@@ -490,8 +517,18 @@ fn judge(
         match &t.kind {
             Kind::Delim('!') => {
                 let help = "after `!` only `important` can follow, at the end".to_string();
+                let meant = match solid.last() {
+                    Some(l) if matches!(&l.kind, Kind::Ident(w) if distance(&w.to_ascii_lowercase(), "important") <= 3) => {
+                        Some((
+                            Span::new(t.span.start, l.span.end),
+                            "!important".to_string(),
+                        ))
+                    }
+                    _ => None,
+                };
                 return certain(Problem {
                     help: Some(help),
+                    edit: meant,
                     ..bad(t, "`!` does not belong here".into())
                 });
             }
@@ -526,6 +563,7 @@ fn judge(
     };
     let unitless = |t: &Token| Problem {
         help: Some(format!("a length needs a unit: `{}px`", text(t))),
+        edit: Some((t.span, format!("{}px", text(t)))),
         ..refused(t)
     };
     if top.len() > 1 {

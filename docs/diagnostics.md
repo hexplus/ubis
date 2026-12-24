@@ -12,7 +12,7 @@ that Ubis did not read. The others are certain. `ubis check` reports all of them
 and in the markup that uses them.
 
 `--format json` prints a list of `diagnostics`, each with `code`, `severity`, `confidence`, `message`, `locations`,
-`notes` and `help`. `--format sarif` prints SARIF 2.1.0, which GitHub and other services show next to the code:
+`notes`, `help` and `fix`, the edits of a [correction](corrections.md) if there is one. `--format sarif` prints SARIF 2.1.0, which GitHub and other services show next to the code:
 
 ```sh
 ubis check --format sarif > ubis.sarif

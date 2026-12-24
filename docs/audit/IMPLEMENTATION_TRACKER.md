@@ -20,7 +20,7 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 | [U1](#u1-check-any-project) | P0 | `ubis check` for any project | C4 | VERIFIED |
 | [U2](#u2-classes-without-effect) | P0 | Classes without effect | U1 | VERIFIED |
 | [U3](#u3-validation-beyond-declarations) | P0 | Validation beyond declarations | C2 | VERIFIED |
-| [X1](#x1-corrections) | P0 | `ubis fix` | U1 | NOT_STARTED |
+| [X1](#x1-corrections) | P0 | `ubis fix` | U1 | VERIFIED |
 | [P1](#p1-explain-any-page) | P1 | `explain` for any page | | NOT_STARTED |
 | [I1](#i1-only-new-findings) | P1 | Only new findings fail in CI | U1 | NOT_STARTED |
 | [T1](#t1-source-maps) | P1 | Source maps as input | U1 | NOT_STARTED |
@@ -80,9 +80,14 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 
 - **Description:** `ubis fix`: edits with a class, shown as a diff, checked, and written only if nothing else changed.
 - **Accepted when:** what is called safe changes no computed style on random pages, and no correction adds a finding.
-- **Source:** none yet.
-- **Tests, evidence:** none yet.
-- **Remaining:** everything.
+- **Source:** `crates/project/src/fix.rs`, `crates/cli/src/fix.rs`; `correction` in `crates/analysis/src/diagnostic.rs`
+- **Tests:** `tests/browser/fix.test.mjs`; `corrections_that_change_nothing_are_made` and
+  `corrections_that_make_it_worse_are_refused` in `crates/cli/tests/cli.rs`; `crates/cli/tests/fuzz.rs`
+- **Evidence:** Four seeds with 250 stylesheets each, some of them broken: 664 to 705 safe corrections in each run, and no
+  computed style changed in three engines. The same comparison does see what suggested corrections change. The diffs,
+  applied with `git apply`, give the same files. Page by page, no run left as many warnings as before.
+- **Remaining:** Repetitions in nested rules are not proven, so they are only listed. How often a suggested correction is
+  what the author meant is not measured.
 
 ## P1: Explain any page
 

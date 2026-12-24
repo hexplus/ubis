@@ -430,6 +430,7 @@ dependencies = [
  "ubis-cascade",
  "ubis-compiler",
  "ubis-markup",
+ "ubis-optimizer",
  "ubis-syntax",
 ]
 

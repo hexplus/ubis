@@ -98,6 +98,7 @@ ubis explain --css app.css --html page.html --select "#save" --property color --
 
 - `ubis compile`: writes the CSS, a source map, a manifest and the typed helper. `ubis watch` does it on every change
 - `ubis check .`: checks a whole project, also without recipes; name CSS that git ignores, as in `ubis check . dist/app.css`
+- `ubis fix --dry-run`: a diff of corrections. Without the option it writes those that change nothing in browsers; `--suggested` adds guesses, such as misspelled names, which do change pages. Files with uncommitted changes are refused
 - `ubis analyze dist/app.css`: a report on any CSS; never changes it
 - `ubis optimize --input app.css --dry-run`: verified rewrites. They save very little
 
@@ -105,6 +106,7 @@ ubis explain --css app.css --html page.html --select "#save" --property color --
 
 - [Language and configuration](docs/language.md): the whole syntax, the emitted CSS, every setting
 - [Checking a project](docs/checking.md): what is read, and what is found
+- [Correcting a project](docs/corrections.md): what `ubis fix` changes, and what it checks
 - [Diagnostics](docs/diagnostics.md): every code, and how markup is checked
 - [Explain](docs/explain.md): every option, and what the answers mean
 - [Migration](docs/migration.md): moving from CSS Modules or Tailwind

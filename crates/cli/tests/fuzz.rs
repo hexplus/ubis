@@ -14,7 +14,11 @@ use ubis_analysis::{check, ir};
 use ubis_compiler::{Options, Prune, Source, Stylesheets, check_markup, check_split, compile};
 use ubis_optimizer::{optimize, validate};
 use ubis_project::discover::Found;
-use ubis_project::{Config, site};
+use ubis_project::{
+    Config,
+    fix::{Choice, plan},
+    site,
+};
 use ubis_syntax::{Environment, Item, Kind, Token, lex, parse};
 
 struct Random(u64);
@@ -295,6 +299,9 @@ fn check_all(src: &str) {
         markup: ["x.html", "x.vue", "x.svelte", "x.tsx"].map(source).into(),
         ..Found::default()
     };
+    let all = &mut |_: &_, _: &_, _: &_| Choice::Take;
+    let p = plan(&found, &Config::default(), &[], all).unwrap();
+    p.files.iter().for_each(|f| drop(f.diff()));
     let site = site::check(found, &Config::default()).unwrap();
     for d in &site.diagnostics {
         d.render(&site.sources);

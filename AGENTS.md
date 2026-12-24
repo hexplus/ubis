@@ -77,6 +77,8 @@ Vite plugin or an example may be affected.
   their quick fix.
 - **The language or a setting:** `docs/language.md`, and `llms.txt` if it changes how styles are written.
 - **`explain`:** `docs/explain.md`. What the model can decide: `docs/cascade-model.md`.
+- **A correction:** `docs/corrections.md`. It is only safe if it is proven, and `tests/browser/fix.test.mjs` has to
+  produce it.
 - **What works or does not:** `docs/status.md`, and the table in `README.md`.
 - **Speed:** measure again and replace the numbers in `docs/benchmarks.md`, with the machine and the date.
 - **A decision with alternatives:** a page in `docs/adr/`.

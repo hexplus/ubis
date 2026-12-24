@@ -17,5 +17,5 @@ pub mod suppress;
 pub mod validity;
 mod validity_data;
 
-pub use diagnostic::{Confidence, Diagnostic, Label, Severity, Source};
+pub use diagnostic::{Confidence, Diagnostic, Edit, Fix, Label, Severity, Source};
 pub use suppress::Severities;

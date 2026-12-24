@@ -60,4 +60,4 @@ At-rules and names that only another tool understands, such as `@apply`, `:globa
 | Classes that do nothing on an element | [UB5001](diagnostics.md#classes-without-effect-ub5001) |
 | Wrong use of recipes | [UB4001 to UB4007](diagnostics.md#markup-ub4001-to-ub4007) |
 
-To leave out one finding, or a kind of finding, see [ignoring findings](diagnostics.md#ignoring-findings).
+[`ubis fix`](corrections.md) corrects some of them. To leave out one finding, or a kind of finding, see [ignoring findings](diagnostics.md#ignoring-findings).

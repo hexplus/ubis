@@ -1,6 +1,6 @@
 //! Diagnostics for ordinary CSS files.
 
-use crate::diagnostic::{Diagnostic, Severity, Source, suggest};
+use crate::diagnostic::{Diagnostic, Edit, Severity, Source, suggest};
 use crate::imports::{Linked, link};
 use crate::ir::{IGNORED, Ir, build_imported};
 use crate::suppress::{Severities, apply};
@@ -158,6 +158,8 @@ fn repeated(ir: &Ir, out: &mut Vec<Diagnostic>) {
             let later = || group[k + 1..].iter().map(|&j| &ir.decls[j]);
             let source = ir.rule_of(a).source;
             if let Some(b) = later().find(|b| b.name == a.name && b.value == a.value) {
+                // Another page may have only one of two files.
+                let safe = ir.rule_of(b).source == source;
                 out.push(
                     Diagnostic::new(
                         "UB3001",
@@ -170,7 +172,15 @@ fn repeated(ir: &Ir, out: &mut Vec<Diagnostic>) {
                         a.span,
                     )
                     .label(ir.rule_of(b).source, b.span, "this one always wins")
-                    .help("remove the earlier one; `ubis optimize` does this safely"),
+                    .fix(
+                        safe,
+                        vec![Edit {
+                            source,
+                            span: a.span,
+                            text: String::new(),
+                        }],
+                    )
+                    .help("remove the earlier one; `ubis fix` does this"),
                 );
                 continue;
             }

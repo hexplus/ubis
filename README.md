@@ -166,6 +166,7 @@ Load `generated/ubis.css` like any stylesheet and write `class="button danger"`.
 | Command | What it does |
 | --- | --- |
 | `ubis check` | Checks any [project](docs/checking.md): its CSS, and the classes in its markup. Writes nothing |
+| `ubis fix` | [Corrects](docs/corrections.md) what is found, where it is proven that browsers show the same, and lists what else could be corrected |
 | `ubis compile`, `ubis watch` | Writes the CSS, a source map, a manifest and a typed helper, once or on every change |
 | `ubis explain` | Says which declaration wins for a property, and why |
 | `ubis analyze` | Reports on any CSS file, whatever produced it. Never changes it |

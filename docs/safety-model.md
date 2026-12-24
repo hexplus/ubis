@@ -12,6 +12,8 @@ observes the stylesheet itself. Not covered:
 
 Do not optimize stylesheets whose rules are edited by scripts.
 
+[`ubis fix`](corrections.md) uses OPT001 and the same verifier.
+
 ## Rewrites
 
 | ID | Rewrite | Condition |

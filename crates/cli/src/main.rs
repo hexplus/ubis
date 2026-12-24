@@ -2,6 +2,7 @@
 //!
 //! Exit codes: 0 success, 1 findings that fail the command, 2 usage or I/O.
 
+mod fix;
 mod report;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -39,6 +40,9 @@ enum Command {
     /// Check a project, writing nothing: its CSS, styles in components, and the
     /// classes in markup
     Check(CheckArgs),
+    /// Correct what `check` finds, where that is proven to change nothing, and
+    /// list what else could be corrected
+    Fix(fix::FixArgs),
     /// Compile .ubis.css files to CSS, a manifest and typed helpers
     Compile(CompileArgs),
     /// Compile, then again whenever an input changes
@@ -230,6 +234,7 @@ fn run(command: Command) -> Result<bool> {
     match command {
         Command::Init => init(),
         Command::Check(a) => check_command(&a),
+        Command::Fix(a) => fix::run(&a),
         Command::Compile(a) => compile_once(&a),
         Command::Watch(a) => watch(&a),
         Command::Analyze {
@@ -248,18 +253,19 @@ fn run(command: Command) -> Result<bool> {
     }
 }
 
-/// Any project, with or without recipes.
-fn check_site(a: &CheckArgs, config: Config) -> Result<bool> {
+/// What is at these paths or, without any, here.
+fn everything(paths: &[PathBuf], config: &Config) -> Result<discover::Found> {
     let here = [PathBuf::from(".")];
-    let paths = if a.paths.is_empty() {
-        &here[..]
-    } else {
-        &a.paths
-    };
+    let paths = if paths.is_empty() { &here[..] } else { paths };
     // What an earlier build wrote says nothing new.
     let out = config.out_dir.clone().unwrap_or_else(|| "generated".into());
     let written = out.join(MANIFEST).exists().then_some(out);
-    let found = discover::discover(paths, written.as_slice())?;
+    discover::discover(paths, written.as_slice())
+}
+
+/// Any project, with or without recipes.
+fn check_site(a: &CheckArgs, config: Config) -> Result<bool> {
+    let found = everything(&a.paths, &config)?;
     let site = site::check(found, &config)?;
     if site.stylesheets + site.markup == 0 {
         return Err("found no CSS and no markup to check".into());

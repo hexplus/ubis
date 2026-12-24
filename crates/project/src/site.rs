@@ -31,6 +31,20 @@ pub struct Site {
 
 /// `config` says how findings count, and how recipes compile.
 pub fn check(found: Found, config: &Config) -> Result<Site, String> {
+    check_with(found, config, &HashMap::new())
+}
+
+/// As if these files had other contents.
+pub(crate) fn check_with(
+    mut found: Found,
+    config: &Config,
+    texts: &HashMap<String, String>,
+) -> Result<Site, String> {
+    for s in found.css.iter_mut().chain(&mut found.markup) {
+        if let Some(text) = texts.get(&s.path) {
+            s.text.clone_from(text);
+        }
+    }
     let Found {
         css,
         extended,
@@ -77,7 +91,13 @@ pub fn check(found: Found, config: &Config) -> Result<Site, String> {
     }
     let parts = plain..roots.len();
 
-    let mut linked = link(roots, &files::imported);
+    let mut linked = link(roots, &|from: &str, url: &str| {
+        let mut s = files::imported(from, url)?;
+        if let Some(text) = texts.get(&s.path) {
+            s.text.clone_from(text);
+        }
+        Some(s)
+    });
     linked.only_imported(&|_| true);
     let report = analyze_linked(&linked, &config.severity);
     site.ignored += report.ignored;
@@ -113,7 +133,9 @@ pub fn check(found: Found, config: &Config) -> Result<Site, String> {
             input: extended,
             ..config.clone()
         };
-        let s = Settings::resolve(c, Path::new("."), &|_| None)?;
+        let s = Settings::resolve(c, Path::new("."), &|p| {
+            texts.get(&files::display(p)).cloned()
+        })?;
         let c = compile(&s.sources, &s.options);
         // Without output nothing is said about markup.
         complete = c.artifacts.is_some();

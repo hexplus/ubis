@@ -22,7 +22,7 @@ const OUTPUT: [&str; 8] = [
 /// Stylesheets in other languages. What they compile to can be read.
 const OTHERS: [&str; 5] = [".scss", ".sass", ".less", ".styl", ".pcss"];
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Found {
     /// Ordinary CSS.
     pub css: Vec<Source>,

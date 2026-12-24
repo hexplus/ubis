@@ -18,10 +18,9 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
-use ubis_analysis::{Diagnostic, Severity, Source};
+use ubis_analysis::{Diagnostic, Edit, Severity, Source};
 use ubis_compiler::{Compilation, MARKUP, compile};
-use ubis_project::{Config, Settings, files};
-use ubis_syntax::Span;
+use ubis_project::{Config, Settings, files, fix::removal};
 
 const CONFIG: &str = "ubis.config.json";
 const DOCS: &str = "https://github.com/hexplus/ubis/blob/main/docs/diagnostics.md";
@@ -577,7 +576,11 @@ impl Server {
                 edit["changes"][address] = json!([{ "range": fix["range"], "newText": text }]);
             }
             out.push(json!({
-                "title": format!("Change to `{text}`"),
+                "title": if text.is_empty() {
+                    "Remove it".to_string()
+                } else {
+                    format!("Change to `{text}`")
+                },
                 "kind": "quickfix",
                 "diagnostics": [d],
                 "isPreferred": true,
@@ -717,12 +720,20 @@ fn diagnostic(
             json!({ "location": { "uri": address(s), "range": range(&s.text, l.span) }, "message": text })
         })
         .collect();
-    // The misspelled name inside the place, which can be a whole rule.
-    let fix = d.typo.as_ref().and_then(|(wrong, right)| {
-        let at = find_name(first.span.of(&source.text), wrong)?;
-        let start = first.span.start + at;
-        let span = Span::new(start, start + wrong.len());
-        Some(json!({ "range": range(&source.text, span), "text": right }))
+    // Here only; the other places have the same.
+    let fix = d.correction(sources).and_then(|f| {
+        let here = |e: &Edit| {
+            e.source == first.source
+                && first.span.start <= e.span.start
+                && e.span.end <= first.span.end
+        };
+        let e = f.edits.into_iter().find(here)?;
+        let span = if e.text.is_empty() {
+            removal(&source.text, e.span)
+        } else {
+            e.span
+        };
+        Some(json!({ "range": range(&source.text, span), "text": e.text }))
     });
     json!({
         "range": range(&source.text, first.span),
@@ -738,12 +749,4 @@ fn diagnostic(
         "relatedInformation": related,
         "data": fix,
     })
-}
-
-/// Position of a name, not as part of a longer one.
-fn find_name(text: &str, name: &str) -> Option<usize> {
-    let part = |c: char| c.is_alphanumeric() || c == '-' || c == '_';
-    text.match_indices(name)
-        .map(|(i, _)| i)
-        .find(|i| !text[..*i].ends_with(part) && !text[i + name.len()..].starts_with(part))
 }

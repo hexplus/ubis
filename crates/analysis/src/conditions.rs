@@ -165,6 +165,7 @@ impl Reader<'_> {
             help: None,
             planned: false,
             note: Some(WHOLE),
+            edit: None,
         }
     }
 
@@ -173,6 +174,14 @@ impl Reader<'_> {
             help: Some(help.into()),
             ..self.problem(t, true, message)
         })
+    }
+
+    /// The help is to write something else in the place of `t`.
+    fn write(&self, t: &[Token], message: String, text: String) -> Found {
+        let mut p = self.problem(t, true, message);
+        p.help = Some(format!("write `{text}`"));
+        p.edit = p.span.map(|s| (s, text));
+        Err(p)
     }
 
     /// `not screen and (width > 1px)`, or a condition.
@@ -193,7 +202,7 @@ impl Reader<'_> {
         if matches!(t.get(i + 1).map(|t| &t.kind), Some(Kind::Colon)) {
             let all = self.text(&t[i..]);
             let m = format!("`{all}` has no parentheses around it");
-            return self.helped(&t[i..], m, format!("write `({all})`"));
+            return self.write(&t[i..], m, format!("({all})"));
         }
         if matches!(kind.as_str(), "and" | "or" | "not" | "only" | "layer") {
             let m = format!("`{kind}` is not a media type");
@@ -215,7 +224,7 @@ impl Reader<'_> {
                 {
                     let tail = self.text(&rest[1..]);
                     let m = format!("`{tail}` has no parentheses around it");
-                    return self.helped(&rest[1..], m, format!("write `({tail})`"));
+                    return self.write(&rest[1..], m, format!("({tail})"));
                 }
                 if rest.len() == 1 {
                     let m = "a condition is missing after `and`".to_string();
@@ -233,7 +242,11 @@ impl Reader<'_> {
             && matches!(f.to_ascii_lowercase().as_str(), "and" | "or" | "not")
         {
             let m = format!("`{f}(` is read as a function");
-            return self.helped(t, m, format!("write a space: `{f} (`"));
+            let mut found = self.write(&t[..1], m, format!("{f} ("));
+            if let Err(p) = &mut found {
+                p.help = Some(format!("write a space: `{f} (`"));
+            }
+            return found;
         }
         let m = format!("`{}` cannot follow {after}", self.text(t));
         self.helped(t, m, "write `and` between two conditions")
@@ -310,8 +323,7 @@ impl Reader<'_> {
                 let bare = &rest[..end.unwrap_or(rest.len()).max(1)];
                 let text = self.text(bare);
                 let m = format!("`{text}` has no parentheses around it");
-                self.helped(bare, m, format!("write `({text})`"))
-                    .map(|()| i)
+                self.write(bare, m, format!("({text})")).map(|()| i)
             }
             None => {
                 let from = i.saturating_sub(1).min(t.len().saturating_sub(1));
@@ -363,8 +375,7 @@ impl Reader<'_> {
             Some(Kind::Colon) => self.value(&name, takes, &t[2..]),
             Some(_) => {
                 let m = format!("a colon is missing in `{shown}`");
-                let help = format!("write `({name}: {})`", self.text(&t[1..]));
-                self.helped(whole, m, help)
+                self.write(whole, m, format!("({name}: {})", self.text(&t[1..])))
             }
         }
     }
@@ -498,8 +509,12 @@ impl Reader<'_> {
                 Kind::Number(n) if *n == 0.0 => ZERO | NUMBER,
                 Kind::Number(_) => {
                     if takes & NUMBER == 0 && takes & LENGTH != 0 {
-                        let help = format!("a length needs a unit: `{text}px`");
-                        return self.helped(t, refused(), help);
+                        let text = format!("{text}px");
+                        let help = format!("a length needs a unit: `{text}`");
+                        return self.write(t, refused(), text).map_err(|p| Problem {
+                            help: Some(help),
+                            ..p
+                        });
                     }
                     NUMBER
                 }

@@ -2,7 +2,7 @@
 //! project by its code. Neither can hide what stops the compiler.
 
 use crate::codes;
-use crate::diagnostic::{Diagnostic, Label, Severity, Source, distance};
+use crate::diagnostic::{Diagnostic, Edit, Label, Severity, Source, distance};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use ubis_syntax::{Kind, Span, Token, lex};
 
@@ -150,9 +150,19 @@ pub fn apply(
     let level = |code: &str, usual: Option<Severity>| levels.get(code).copied().unwrap_or(usual);
     for (i, list) in comments.iter().enumerate() {
         for c in &list.list {
+            let source = first + i;
+            let css = sources[i].path.ends_with(".css");
             let mut say = |code, severity: Option<Severity>, m: String, help: &str| {
                 let Some(s) = severity else { return };
-                found.push(Diagnostic::new(code, s, m, first + i, c.span).help(help));
+                let d = Diagnostic::new(code, s, m, source, c.span).help(help);
+                // Without it nothing is different.
+                let alone = help.starts_with("remove") && c.codes.len() == 1;
+                let edit = Edit {
+                    source,
+                    span: c.span,
+                    text: String::new(),
+                };
+                found.push(if alone { d.fix(css, vec![edit]) } else { d });
             };
             let nine = level("UB0009", Some(Severity::Warning));
             if c.codes.is_empty() {

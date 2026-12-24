@@ -1098,3 +1098,90 @@ fn a_project_with_recipes_is_checked_as_a_whole() {
     );
     assert_eq!(v["ignored"], 1);
 }
+
+/// Runs git in a directory of its own, whatever the settings of the machine.
+fn git(d: &Dir, args: &[&str]) {
+    let o = Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+        .args(["-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"])
+        .args(args)
+        .current_dir(&d.0)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&o.stderr).into_owned();
+    assert!(o.status.success(), "git {args:?}\n{text}");
+}
+
+#[test]
+fn corrections_that_change_nothing_are_made() {
+    let d = Dir::new("fix");
+    git(&d, &["init", "-q"]);
+    let css = "\u{feff}.a {\r\n  color: red;\r\n  colr: tan;\r\n}\r\n\
+               .a { color: red }\r\n.n { & b { top: 0; top: 0 } }";
+    d.write("a.css", css);
+    let page = "<style>.x{top:0;top:0}</style>\n<p class='x' style='widht: 1px'>";
+    d.write("p.html", page);
+    d.write(
+        "made.css",
+        ".m{top:0;top:0}\n/*# sourceMappingURL=made.css.map */",
+    );
+    let e = String::from_utf8(d.run("fix").stderr).unwrap();
+    assert!(e.contains("a.css, which is not known to git"), "{e}");
+    git(&d, &["add", "."]);
+    git(&d, &["commit", "-qm", "x"]);
+
+    // Looking changes nothing.
+    let text = d.ok("fix --dry-run");
+    assert!(text.contains("-  color: red;") && text.contains("would correct 2 finding(s)"));
+    assert!(text.contains("made.css was made by a tool"), "{text}");
+    assert!(text.contains("it is not proven"), "{text}");
+    assert_eq!(d.read("a.css"), css);
+
+    let v: serde_json::Value = serde_json::from_str(&d.ok("fix --format json")).unwrap();
+    assert_eq!(v["written"], true);
+    assert_eq!(v["corrected"].as_array().unwrap().len(), 2);
+    assert_eq!(v["left"].as_array().unwrap().len(), 4, "{}", v["left"]);
+    // The mark at the start and the ends of lines stay.
+    assert_eq!(d.read("a.css"), css.replacen("  color: red;\r\n", "", 1));
+    assert_eq!(d.read("p.html"), page.replacen("top:0;", "", 1));
+
+    // What is not committed is not touched, unless that is said.
+    let e = String::from_utf8(d.run("fix --suggested").stderr).unwrap();
+    assert!(e.contains("a.css, which has changes that are not committed"));
+    d.ok("fix --suggested --code ub0004 --allow-dirty p.html");
+    assert!(d.read("p.html").contains("'width: 1px'"));
+    assert!(d.read("a.css").contains("colr"));
+    d.ok("fix --suggested --allow-dirty");
+    assert!(d.read("a.css").contains("  color: tan;"));
+    // Unless it is named.
+    d.ok("fix made.css");
+    assert!(d.read("made.css").starts_with(".m{top:0}"));
+    assert_eq!(d.code("fix --code UB9999"), 2);
+    // Without a terminal nobody says yes.
+    d.write("b.css", ".b { colr: red }");
+    assert!(d.ok("fix --interactive b.css").contains("you left it"));
+    let left = fs::read_dir(&d.0).unwrap().flatten();
+    assert!(
+        !left
+            .map(|e| e.file_name())
+            .any(|n| n.to_string_lossy().contains(".tmp"))
+    );
+}
+
+#[test]
+fn corrections_that_make_it_worse_are_refused() {
+    let d = Dir::new("fix-worse");
+    // Corrected, it would be a repetition.
+    d.write(
+        "a.css",
+        ".a { colr: red }\n.a { color: red }\n.b { widht: 1px }",
+    );
+    let text = d.ok("fix --suggested --allow-dirty");
+    assert!(text.contains("it would lead to UB3001"), "{text}");
+    assert!(d.read("a.css").starts_with(".a { colr: red }"));
+    assert!(d.read("a.css").ends_with(".b { width: 1px }"));
+    // Two files that repeat each other may not be on the same page.
+    d.write("a.css", ".a { top: 0 }");
+    d.write("b.css", ".a { top: 0 }");
+    assert!(d.ok("fix").contains("corrected 0 finding(s)"));
+}
