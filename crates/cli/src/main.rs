@@ -2,6 +2,15 @@
 //!
 //! Exit codes: 0 success, 1 findings that fail the command, 2 usage or I/O.
 
+/// `println!`, unless nobody reads it any more, as after `ubis check | head`.
+macro_rules! say {
+    () => { $crate::write_out(format_args!("\n")) };
+    ($($t:tt)*) => { $crate::write_out(format_args!("{}\n", format_args!($($t)*))) };
+}
+macro_rules! write_out {
+    ($($t:tt)*) => { $crate::write_out(format_args!($($t)*)) };
+}
+
 mod doctor;
 mod fix;
 mod impact;
@@ -251,6 +260,17 @@ enum Output {
     Json,
 }
 
+fn write_out(text: std::fmt::Arguments) {
+    use std::io::Write;
+    if let Err(e) = std::io::stdout().write_fmt(text) {
+        if e.kind() != std::io::ErrorKind::BrokenPipe {
+            eprintln!("error: standard output: {e}");
+        }
+        // Not success, as nobody has seen all of it.
+        std::process::exit(2);
+    }
+}
+
 fn main() -> ExitCode {
     match run(Cli::parse().command) {
         Ok(true) => ExitCode::SUCCESS,
@@ -373,7 +393,7 @@ fn compared(
 
 fn print_known(n: usize) {
     if n > 0 {
-        println!("not shown: {n} known finding(s)");
+        say!("not shown: {n} known finding(s)");
     }
 }
 
@@ -502,11 +522,11 @@ fn build_output(s: &Settings, format: Format) -> Result<bool> {
         if let Some(p) = &c.pruned {
             print_pruned(&c, p);
         }
-        println!("wrote {}", files::display(&s.out_dir.join("ubis.css")));
+        say!("wrote {}", files::display(&s.out_dir.join("ubis.css")));
         let split = files.iter().filter(|f| f.0.starts_with("recipes/"));
         match split.filter(|f| f.0.ends_with(".css")).count() {
             0 => {}
-            n => println!(
+            n => say!(
                 "wrote {n} file(s) in {}",
                 files::display(&s.out_dir.join("recipes"))
             ),
@@ -583,16 +603,16 @@ fn pruned_json(c: &Compilation, p: &Pruned) -> Value {
 
 fn print_pruned(c: &Compilation, p: &Pruned) {
     let name = |r: usize| &c.model.recipes[r].name;
-    println!(
+    say!(
         "left out {} unused recipe(s) and {} unused variant(s)",
         p.recipes.len(),
         p.values.len()
     );
     for r in &p.recipes {
-        println!("  {}", name(*r));
+        say!("  {}", name(*r));
     }
     for (r, axis, value) in &p.values {
-        println!("  {} {axis}:{value}", name(*r));
+        say!("  {} {axis}:{value}", name(*r));
     }
     for k in &p.kept {
         let what = match (k.recipe, &k.axis) {
@@ -600,7 +620,7 @@ fn print_pruned(c: &Compilation, p: &Pruned) {
             (Some(r), None) => format!("all variants of `{}`", name(r)),
             _ => "everything".into(),
         };
-        println!("kept {what}: {}:{} {}", k.path, k.line, k.why);
+        say!("kept {what}: {}:{} {}", k.path, k.line, k.why);
     }
 }
 
@@ -679,19 +699,19 @@ fn analyze(paths: &[PathBuf], format: Format, strict: bool) -> Result<bool> {
     });
     report(&r.diagnostics, r.ignored, sources, format, extra);
     if format == Format::Human {
-        println!(
+        say!(
             "{} rules, {} declarations",
             r.ir.rules.len(),
             r.ir.decls.len()
         );
-        println!(
+        say!(
             "{}{} rule pairs could swap winners if reordered ({} more possible)",
             if order.truncated { "at least " } else { "" },
             order.proven,
             order.possible
         );
         if !r.ir.unmodeled.is_empty() {
-            println!(
+            say!(
                 "{} construct(s) outside the model; see --format json",
                 r.ir.unmodeled.len()
             );
@@ -726,10 +746,10 @@ fn optimize_file(input: &Path, out: Option<&Path>, dry_run: bool, format: Output
                 "line": line(s.span), "reason": s.reason, "wholeFile": s.whole_file,
             })).collect::<Vec<_>>(),
         });
-        println!("{v:#}");
+        say!("{v:#}");
     } else {
         for r in &o.records {
-            println!(
+            say!(
                 "{} {}:{}{}\n  {}",
                 r.rule.id(),
                 files::display(input),
@@ -741,9 +761,9 @@ fn optimize_file(input: &Path, out: Option<&Path>, dry_run: bool, format: Output
             );
         }
         for s in o.skipped.iter().filter(|s| s.whole_file) {
-            println!("{}:{}: {}", files::display(input), line(s.span), s.reason);
+            say!("{}:{}: {}", files::display(input), line(s.span), s.reason);
         }
-        println!(
+        say!(
             "{} rewrite(s), {} rule(s) kept as written, {} -> {} bytes",
             o.records.len(),
             o.skipped.iter().filter(|s| !s.whole_file).count(),
@@ -1061,15 +1081,15 @@ fn print_explanation(
     v["value"] = value.unwrap_or_default();
     let remarks = remarks(e, &v, property, whole);
     match format {
-        Style::Json => println!("{v:#}"),
+        Style::Json => say!("{v:#}"),
         Style::Human => {
             print_candidates(&v, property);
             traced(&v["value"], property, &|s| format!("`{s}`"))
                 .iter()
-                .for_each(|l| println!("{l}"));
-            remarks.iter().for_each(|r| println!("{r}"));
+                .for_each(|l| say!("{l}"));
+            remarks.iter().for_each(|r| say!("{r}"));
         }
-        Style::Markdown => print!("{}", markdown(&v, property, &remarks)),
+        Style::Markdown => write_out!("{}", markdown(&v, property, &remarks)),
     }
 }
 
@@ -1083,7 +1103,7 @@ fn list(v: &Value) -> impl Iterator<Item = &Value> {
 
 fn print_candidates(v: &Value, property: &str) {
     for r in list(&v["candidates"]) {
-        println!(
+        say!(
             "{:<21} {}: {}{}",
             text(&r["role"]),
             text(&r["property"]),
@@ -1091,19 +1111,19 @@ fn print_candidates(v: &Value, property: &str) {
             important(r)
         );
         if r["selector"] == ATTRIBUTE {
-            println!("    {ATTRIBUTE}");
+            say!("    {ATTRIBUTE}");
         } else {
-            println!("    {}  {}", text(&r["selector"]), text(&r["specificity"]));
+            say!("    {}  {}", text(&r["selector"]), text(&r["specificity"]));
         }
         for c in list(&r["conditions"]) {
-            println!("    under {}", text(c));
+            say!("    under {}", text(c));
         }
-        println!("    {}", text(&r["source"]));
+        say!("    {}", text(&r["source"]));
         if !text(&r["because"]).is_empty() {
-            println!("    {}", text(&r["because"]));
+            say!("    {}", text(&r["because"]));
         }
         if r["certainWrite"] == false {
-            println!("    {}", uncertain_write(property));
+            say!("    {}", uncertain_write(property));
         }
     }
 }
@@ -1277,8 +1297,8 @@ fn init() -> Result<bool> {
     }
     for (path, text) in files {
         files::write(Path::new(path), text)?;
-        println!("wrote {path}");
+        say!("wrote {path}");
     }
-    println!("next: ubis compile");
+    say!("next: ubis compile");
     Ok(true)
 }

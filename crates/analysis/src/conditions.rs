@@ -4,7 +4,7 @@
 // A problem is rare, and one for each query.
 #![allow(clippy::result_large_err)]
 
-use crate::validity::Problem;
+use crate::validity::{Problem, judge_functions};
 use crate::validity_data::{CONTAINER, MEDIA, SPECIFIED_FEATURES, UNITS};
 use ubis_syntax::{Kind, Span, Token, lex};
 
@@ -44,12 +44,12 @@ const CODE: &str = "UB0011";
 /// If a part is not understood, the rest still counts: `or` can save it.
 const PART: &str = "this part is never true, and neither is its opposite";
 const WHOLE: &str = "what is in this rule never applies";
+/// Inside parentheses, WebKit stops at the end of a complete condition.
+const REST: &str = "Safari ignores the rest of these parentheses, and other browsers all of them";
 
 fn part_only(p: Problem) -> Problem {
-    Problem {
-        note: Some(PART),
-        ..p
-    }
+    let note = p.note.filter(|n| *n == REST).or(Some(PART));
+    Problem { note, ..p }
 }
 
 type Found = Result<(), Problem>;
@@ -266,7 +266,15 @@ impl Reader<'_> {
         while i < t.len() {
             let join = word(t.get(i)).filter(|w| w == "and" || w == "or");
             let Some(join) = join else {
-                return self.joined(&t[i..=i], "a condition");
+                let found = self.joined(&t[i..=i], "a condition");
+                if depth == 0 || self.at == "supports" {
+                    return found;
+                }
+                return found.map_err(|p| Problem {
+                    certain: false,
+                    note: Some(REST),
+                    ..p
+                });
             };
             let mixed = between.as_ref().is_some_and(|b| *b != join);
             if not || mixed || (join == "or" && !any) {
@@ -428,13 +436,14 @@ impl Reader<'_> {
             other => return other.map(|_| ()),
         };
         if takes.0 & RANGE == 0 {
-            // Firefox takes `(0 <= grid)`, although not `(grid >= 0)`.
-            if sides.len() == 2 && at == 1 {
-                return Ok(());
-            }
             let plain = name
                 .strip_prefix("min-")
                 .or_else(|| name.strip_prefix("max-"));
+            // Firefox takes `(0 <= grid)` and `(0 <= grid < 1)`, although not
+            // `(grid >= 0)`.
+            if at == 1 && plain.is_none() {
+                return Ok(());
+            }
             let m = format!("`{name}` cannot be compared");
             let help = match plain {
                 Some(p) => format!("write `{p}` here, or `({name}: ...)`"),
@@ -486,6 +495,19 @@ impl Reader<'_> {
             return self.helped(t, m, help);
         }
         if t.iter().any(|t| matches!(t.kind, Kind::Function(_))) {
+            let space = |t: &&Token| !matches!(t.kind, Kind::Whitespace | Kind::Comment);
+            let solid: Vec<&Token> = t.iter().filter(space).collect();
+            if let Some(p) = judge_functions(&solid, self.src, &mut Vec::new()) {
+                // Its places are those in this prelude.
+                let shift = |s: Span| Span::new(self.first + s.start, self.first + s.end);
+                return Err(Problem {
+                    code: CODE,
+                    span: p.span.map(shift),
+                    edit: p.edit.map(|(s, text)| (shift(s), text)),
+                    note: Some(WHOLE),
+                    ..p
+                });
+            }
             return Ok(());
         }
         let kind = match t {
@@ -550,6 +572,7 @@ mod tests {
             ("media", "(min-width: 0) and (max-width: 63.9375em)"),
             ("media", "(20rem <= width < 40rem)"),
             ("media", "((width > 1px) or (hover)) and (not (color))"),
+            ("media", "(high <= dynamic-range < standard)"),
             (
                 "media",
                 "(-webkit-min-device-pixel-ratio: 1.5), (min-resolution: 144dpi)",
@@ -578,6 +601,7 @@ mod tests {
         for (at, bad, want) in [
             ("media", "(min-widht: 1px)", "min-widht"),
             ("media", "(min-width: 100)", "100"),
+            ("media", "(100px < min-width)", "(100px < min-width)"),
             ("media", "(min-width: var(--bp))", "var(--bp)"),
             (
                 "media",

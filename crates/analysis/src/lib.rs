@@ -8,6 +8,8 @@ mod conditions;
 pub mod diagnostic;
 pub mod effects;
 pub mod explain;
+mod grammar;
+mod grammar_data;
 pub mod imports;
 mod inherit_data;
 pub mod ir;

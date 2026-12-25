@@ -69,7 +69,7 @@ pub fn run(a: &ImpactArgs) -> Result<bool> {
         found: &found,
     };
     match a.format {
-        Output::Json => println!("{:#}", shown.to_json()),
+        Output::Json => say!("{:#}", shown.to_json()),
         Output::Human => shown.print(),
     }
     Ok(true)
@@ -132,14 +132,14 @@ impl Shown<'_> {
     fn print(&self) {
         let f = self.found;
         if !f.given.is_empty() {
-            println!("given in:");
+            say!("given in:");
         }
         for p in f.given.iter().take(PLACES) {
-            println!("  {}", self.place(p));
+            say!("  {}", self.place(p));
         }
         more(f.given.len(), PLACES);
         if !f.rules.is_empty() {
-            println!("{} rule(s):", f.rules.len());
+            say!("{} rule(s):", f.rules.len());
         }
         for r in f.rules.iter().take(MOST) {
             let (file, line, column) = self.rule_at(r);
@@ -152,7 +152,7 @@ impl Shown<'_> {
                 true => String::new(),
                 false => format!("  through {}", r.through.join(", ")),
             };
-            println!(
+            say!(
                 "  {file}:{line}:{column}{old}  {}{through}",
                 short(&format!("{}{what}", r.head))
             );
@@ -163,35 +163,35 @@ impl Shown<'_> {
         let (some, none): (Vec<&Elements>, Vec<&Elements>) =
             f.elements.iter().partition(|e| !e.places.is_empty());
         if !some.is_empty() {
-            println!("elements:");
+            say!("elements:");
         }
         for e in some.iter().take(MOST) {
-            println!("  {}{}", self.name(e), scope(e));
+            say!("  {}{}", self.name(e), scope(e));
             for p in e.places.iter().take(PLACES) {
-                println!("    {}", self.place(p));
+                say!("    {}", self.place(p));
             }
             if e.places.len() > PLACES {
-                println!("    … and {} more", e.places.len() - PLACES);
+                say!("    … and {} more", e.places.len() - PLACES);
             }
         }
         more(some.len(), MOST);
         if !none.is_empty() {
             let names: Vec<String> = none.iter().take(MOST).map(|e| self.name(e)).collect();
             let rest = if none.len() > MOST { ", …" } else { "" };
-            println!("not found in markup: {}{rest}", names.join(", "));
+            say!("not found in markup: {}{rest}", names.join(", "));
         }
         if !f.uses.is_empty() {
-            println!("used directly in markup and scripts:");
+            say!("used directly in markup and scripts:");
         }
         for (name, p) in f.uses.iter().take(MOST) {
-            println!("  {name}  {}", self.place(p));
+            say!("  {name}  {}", self.place(p));
         }
         more(f.uses.len(), MOST);
         if !f.open.is_empty() {
-            println!("not known:");
+            say!("not known:");
         }
         for o in f.open.iter().take(MOST) {
-            println!("  {}", short(o));
+            say!("  {}", short(o));
         }
         more(f.open.len(), MOST);
         let files: BTreeSet<usize> = f
@@ -201,9 +201,9 @@ impl Shown<'_> {
             .map(|p| p.source)
             .collect();
         if f.rules.is_empty() && f.elements.is_empty() && f.uses.is_empty() && f.open.is_empty() {
-            println!("nothing depends on it");
+            say!("nothing depends on it");
         } else if !f.rules.is_empty() {
-            println!(
+            say!(
                 "{} rule(s), and elements in {} file(s)",
                 f.rules.len(),
                 files.len()
@@ -274,7 +274,7 @@ fn scope(e: &Elements) -> &'static str {
 
 fn more(all: usize, shown: usize) {
     if all > shown {
-        println!("  … and {} more; --format json has all", all - shown);
+        say!("  … and {} more; --format json has all", all - shown);
     }
 }
 

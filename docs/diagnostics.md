@@ -140,9 +140,10 @@ Left alone are
 - what a condition around it asks for: `made-up` in `@supports (made-up: 1) { ... }`;
 - `@font-face`, `@page` and other at-rules with descriptors of their own.
 
-Many wrong values with several parts are not noticed. In `border: 1px center red`, `center` is a word of CSS, and Ubis
-does not know that it cannot be here. Whether a number is in range is not checked, nor what a `calc()` gives. That a
-property works in only one of the browsers is not reported.
+In a value with several parts, a finding names the first part that does not fit: `center` in `border: 1px center red`. Not
+every wrong value is noticed. Whether a number is in range is mostly not checked, nor if a `calc()` gives a length or a
+number. That a property works in only one of the browsers is not reported. [Evaluation](evaluation.md) says how many
+mistakes are found.
 
 A mistake that is made in many places is reported once, with the first three.
 

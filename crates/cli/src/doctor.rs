@@ -26,17 +26,17 @@ pub fn run(a: &DoctorArgs) -> Result<bool> {
                 .iter()
                 .map(|p| json!({ "state": name(p.state), "text": p.text, "help": p.help }));
             let list: Vec<_> = list.collect();
-            println!(
+            say!(
                 "{:#}",
                 json!({ "version": 1, "fine": fine, "points": list })
             );
         }
         Output::Human => {
-            println!("ubis {}", env!("CARGO_PKG_VERSION"));
+            say!("ubis {}", env!("CARGO_PKG_VERSION"));
             for p in &points {
-                println!("{:<8} {}", name(p.state), p.text);
+                say!("{:<8} {}", name(p.state), p.text);
                 if let Some(h) = &p.help {
-                    println!("{:<8} help: {h}", "");
+                    say!("{:<8} help: {h}", "");
                 }
             }
         }

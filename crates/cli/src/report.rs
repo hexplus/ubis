@@ -22,9 +22,9 @@ pub enum Format {
 pub fn report(d: &[Diagnostic], ignored: usize, sources: &[Source], format: Format, extra: Value) {
     match format {
         Format::Human => {
-            d.iter().for_each(|d| println!("{}", d.render(sources)));
+            d.iter().for_each(|d| say!("{}", d.render(sources)));
             let count = |s| d.iter().filter(|d| d.severity == s).count();
-            println!(
+            say!(
                 "{} file(s): {} error(s), {} warning(s), {} note(s){}",
                 sources.len(),
                 count(Severity::Error),
@@ -45,9 +45,9 @@ pub fn report(d: &[Diagnostic], ignored: usize, sources: &[Source], format: Form
             if let (Value::Object(v), Value::Object(extra)) = (&mut v, extra) {
                 v.extend(extra);
             }
-            println!("{v:#}");
+            say!("{v:#}");
         }
-        Format::Sarif => println!("{:#}", sarif(d, sources)),
+        Format::Sarif => say!("{:#}", sarif(d, sources)),
     }
 }
 
@@ -55,11 +55,11 @@ pub fn report(d: &[Diagnostic], ignored: usize, sources: &[Source], format: Form
 pub fn site(s: &Site, notes: bool) {
     let shown = |d: &&Diagnostic| notes || d.severity > Severity::Info;
     for d in s.diagnostics.iter().filter(shown) {
-        println!("{}", d.render(&s.sources));
+        say!("{}", d.render(&s.sources));
     }
     let count = |x| s.diagnostics.iter().filter(|d| d.severity == x).count();
     let (hidden, ignored) = (count(Severity::Info), s.ignored);
-    println!(
+    say!(
         "{} stylesheet(s) and {} file(s) with markup: {} error(s), {} warning(s), {hidden} note(s){}{}",
         s.stylesheets,
         s.markup,
@@ -77,7 +77,7 @@ pub fn site(s: &Site, notes: bool) {
         },
     );
     for (why, n) in &s.skipped {
-        println!("not read: {n} {why}");
+        say!("not read: {n} {why}");
     }
 }
 

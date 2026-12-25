@@ -81,4 +81,5 @@ nests could follow the wrong recipe.
 - **Other tools.** A fair comparison needs the same projects (landing page, catalog, dashboard, design system) built
   with modular CSS, Tailwind, Panda or vanilla-extract, Lightning CSS alone and Ubis, compared by size, build time,
   memory and style recalculation. They do not exist, so no comparison is claimed.
-- **How often the diagnostics are right.** That needs a corpus in which people have marked the real problems.
+- **How often findings help.** That needs a corpus in which people have marked the real problems. How many mistakes are
+  found, compared with other tools, is in [evaluation](evaluation.md).

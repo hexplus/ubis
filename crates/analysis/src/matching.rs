@@ -249,7 +249,16 @@ pub fn doubts(s: &Complex, out: &mut Vec<String>) -> bool {
             Simple::Opaque { text, .. } => match text.strip_suffix('|') {
                 Some(prefix) => sure &= matches!(prefix, "" | "*"),
                 None if text == SCOPE_ROOT || text == HAS_ANCHOR => {}
-                None if text.starts_with("has(") || text.starts_with("nth-") => {
+                None if [
+                    "has(",
+                    "nth-child(",
+                    "nth-last-child(",
+                    "nth-of-type(",
+                    "nth-last-of-type(",
+                ]
+                .iter()
+                .any(|n| text.starts_with(n)) =>
+                {
                     match structural(text) {
                         Some(Structural::Has(l)) => {
                             for c in &l {

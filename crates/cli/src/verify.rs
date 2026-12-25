@@ -39,7 +39,7 @@ pub fn run(a: &VerifyArgs) -> Result<bool> {
         _ => return Err("name the old and the new stylesheet, or a commit with --since".into()),
     };
     match a.format {
-        Output::Json => println!("{:#}", to_json(&v)),
+        Output::Json => say!("{:#}", to_json(&v)),
         Output::Human => print(&v),
     }
     Ok(v.same())
@@ -59,39 +59,39 @@ fn shown(sources: &[Source], at: At) -> String {
 fn print(v: &Verified) {
     for f in &v.files {
         match &f.answer {
-            Answer::Same => println!("same: {}", f.path),
-            Answer::Unclear(why) => println!("not decided: {}\n  {why}", f.path),
+            Answer::Same => say!("same: {}", f.path),
+            Answer::Unclear(why) => say!("not decided: {}\n  {why}", f.path),
             Answer::Differences(l) => {
-                println!("not proven: {}", f.path);
+                say!("not proven: {}", f.path);
                 for d in l.iter().take(MOST) {
                     difference(f, d);
                 }
                 if l.len() > MOST {
-                    println!("  … and {} more; --format json has all", l.len() - MOST);
+                    say!("  … and {} more; --format json has all", l.len() - MOST);
                 }
             }
         }
     }
     if !v.others.is_empty() {
-        println!("changed and not compared, as only stylesheets are:");
-        v.others.iter().for_each(|p| println!("  {p}"));
+        say!("changed and not compared, as only stylesheets are:");
+        v.others.iter().for_each(|p| say!("  {p}"));
     }
     let same = v.files.iter().filter(|f| matches!(f.answer, Answer::Same));
     let same = same.count();
     match (v.files.len(), v.same()) {
-        (0, _) => println!("no stylesheet changed"),
-        (_, true) => println!("these stylesheets give every element the same styles as before"),
-        (n, false) => println!("{same} of {n} stylesheets are proven to be the same"),
+        (0, _) => say!("no stylesheet changed"),
+        (_, true) => say!("these stylesheets give every element the same styles as before"),
+        (n, false) => say!("{same} of {n} stylesheets are proven to be the same"),
     }
 }
 
 fn difference(f: &Compared, d: &Difference) {
     match d {
         Difference::Gone { at, what } => {
-            println!("  only before  {}  {what}", shown(&f.old, *at));
+            say!("  only before  {}  {what}", shown(&f.old, *at));
         }
         Difference::New { at, what } => {
-            println!("  only after   {}  {what}", shown(&f.new, *at));
+            say!("  only after   {}  {what}", shown(&f.new, *at));
         }
         Difference::Order {
             first,
@@ -99,15 +99,13 @@ fn difference(f: &Compared, d: &Difference) {
             certain,
         } => {
             let may = if *certain { "" } else { "perhaps " };
-            println!(
-                "  other order  these can be on one element, where {may}the last one wins now:"
-            );
+            say!("  other order  these can be on one element, where {may}the last one wins now:");
             for (at, what) in [first, second] {
-                println!("    {}  {what}", shown(&f.new, *at));
+                say!("    {}  {what}", shown(&f.new, *at));
             }
         }
         Difference::Layers { old, new } => {
-            println!("  other layers {old}\n    became     {new}");
+            say!("  other layers {old}\n    became     {new}");
         }
     }
 }

@@ -62,6 +62,31 @@ const wrong = {
   inside: judge(inside.map((i) => `.a { ${i} }`)),
 };
 
+/** Ubis says itself that WebKit applies what is before the mistake. */
+const partly = (found) => found.notes.some((n) => n.startsWith("Safari ignores the rest"));
+
+for (const [engine, type] of Object.entries(engines))
+  test(`what follows a condition in parentheses (${engine})`, async () => {
+    const forms = ["(A) adn (B)", "((A) adn (B))", "((A) foo)", "((A) (B))", "((A) and (B) foo)", "(((A) foo))", "(A) and ((B) foo)", "((A) and)", "((A) and (B) or (A))"];
+    const kinds = { media: ["color", "min-width: 1px"], container: ["min-width: 1px", "width > 2px"], supports: ["color: red", "top: 0"] };
+    const rules = Object.entries(kinds).flatMap(([at, [a, b]]) => forms.map((f) => `@${at} ${f.replaceAll("A", a).replaceAll("B", b)} { i { order: 1 } }`));
+    const found = judge(rules);
+    assert(found.every((f) => f?.code === "UB0011"));
+    const browser = await type.launch();
+    try {
+      const page = await browser.newPage();
+      await page.setContent("<!doctype html><div style='container-type: size; width: 90px; height: 50px'><i></i></div><style></style>");
+      const applies = await page.evaluate((rules) => {
+        const style = document.querySelector("style");
+        return rules.map((rule) => ((style.textContent = rule), getComputedStyle(document.querySelector("i")).order === "1"));
+      }, rules);
+      for (const [i, rule] of rules.entries()) assert.equal(applies[i], engine === "webkit" && partly(found[i]), rule);
+      assert.equal(found.filter(partly).length, 12);
+    } finally {
+      await browser.close();
+    }
+  });
+
 for (const [engine, type] of Object.entries(engines))
   test(`conditions and at-rules (${engine}, seed ${seed})`, { timeout: 90_000 }, async () => {
     const browser = await type.launch();
@@ -102,7 +127,7 @@ for (const [engine, type] of Object.entries(engines))
       const lists = { media, containers, keyframes, others, inside };
       const told = [];
       for (const [kind, list] of Object.entries(lists)) {
-        const failed = list.flatMap((q, i) => (wrong[kind][i] && real[kind][i] && !((kind === "media" || kind === "containers") && / or |not /.test(q)) ? [`${q}\n    ${wrong[kind][i].message}`] : []));
+        const failed = list.flatMap((q, i) => (wrong[kind][i] && real[kind][i] && !(engine === "webkit" && partly(wrong[kind][i])) && !((kind === "media" || kind === "containers") && / or |not /.test(q)) ? [`${q}\n    ${wrong[kind][i].message}`] : []));
         const missed = list.filter((q, i) => !wrong[kind][i] && !real[kind][i] && !(kind === "media" && !q.startsWith("(")));
         const count = wrong[kind].filter(Boolean).length;
         told.push(`${kind}: ${count} of ${list.length} reported, ${missed.length} missed${process.env.SHOW ? `\n  ${missed.slice(0, 25).join("\n  ")}` : ""}`);

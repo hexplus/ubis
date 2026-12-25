@@ -137,8 +137,8 @@ It does not protect you from
   avoids that;
 - **what it cannot see**: class names put together at runtime, scripts, and stylesheets it was not
   given;
-- **every wrong value**: in values with several parts, most mistakes go unnoticed. A linter for ordinary CSS, such as
-  Stylelint, can check the output for more;
+- **every wrong value**: of mistakes made in published CSS, it finds [over 99%](docs/evaluation.md), but a value that is
+  valid and not what you meant is none;
 - **design mistakes**: it does not notice that text overflows or has too little contrast.
 
 For CSS without recipes, `ubis check .` finds what browsers discard, repeated rules, and classes that do nothing
@@ -280,7 +280,7 @@ that is tested.
 | | |
 | --- | --- |
 | Use | [Language and settings](docs/language.md), [`explain`](docs/explain.md), [renaming](docs/renaming.md), [impact](docs/impact.md), [verifying](docs/verifying.md), [diagnostics](docs/diagnostics.md), [editors](docs/editors.md), [AI agents and programs](docs/agents.md), [migrating a project](docs/migration.md) |
-| State | [Audit and open work](docs/audit/IMPLEMENTATION_TRACKER.md), [status and limits](docs/status.md), [measurements](docs/benchmarks.md), [releasing](docs/releasing.md) |
+| State | [Audit and open work](docs/audit/IMPLEMENTATION_TRACKER.md), [status and limits](docs/status.md), [measurements](docs/benchmarks.md), [evaluation](docs/evaluation.md), [releasing](docs/releasing.md) |
 | How it works | [Cascade model](docs/cascade-model.md), [safety model](docs/safety-model.md), [prior art](docs/prior-art.md) |
 | For agents | [llms.txt](llms.txt) to use Ubis, [AGENTS.md](AGENTS.md) to work on it |
 | Decisions | [Rust](docs/adr/0001-rust.md), [small kernel](docs/adr/0002-kernel.md), [conditions without specificity](docs/adr/0003-zero-specificity-conditions.md), [variants as classes](docs/adr/0004-variants-as-classes.md), [variants of slots](docs/adr/0005-slot-variants.md), [pruning](docs/adr/0006-pruning.md), [splitting](docs/adr/0007-splitting.md), [playground](docs/adr/0008-playground.md), [what browsers accept](docs/adr/0009-validity-from-browsers.md), [no cache](docs/adr/0010-no-cache.md) |

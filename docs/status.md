@@ -10,7 +10,7 @@
 | Tokens, themes, recipes, axes, compound variants, slots and their variants, composition | Yes |
 | Native CSS, source map, manifest, TypeScript declarations | Yes |
 | Variants as classes, namespace, legacy attributes | Yes |
-| Properties, values, units, selectors, conditions and at-rules that no browser accepts | Yes; compared with browsers on random ones, and tried on published stylesheets. Not every mistake is noticed |
+| Properties, values, units, selectors, conditions and at-rules that no browser accepts | Yes; compared with browsers on random ones, and tried on published stylesheets. Of mistakes made in published CSS, over 99% are [found](evaluation.md) |
 | Checking any [project](checking.md) without configuration | Yes; tried on ten public ones. Classes without effect are compared with browsers on random pages |
 | Useless classes of Tailwind 3 and 4 and Bootstrap 5 | Yes; compared with browsers on random elements, with the published packages |
 | Names of [CSS Modules](diagnostics.md#css-modules-ub5002) in scripts and in `composes` | Yes; compared with postcss-modules on random files. Classes that no script uses are not reported |
@@ -63,8 +63,8 @@ Windows (Node 26). The VS Code extension is tested on Linux only.
   queries show the slot without its variant; see [slots](language.md#slots).
 - `explain` cannot always name a winner, and then says what is open; see its [limits](explain.md#limits).
   `--html` needs HTML with nothing for a browser to repair.
-- Wrong values with several parts are often not noticed; see [diagnostics](diagnostics.md#names-and-values-ub0004-to-ub0008).
-- What browsers accept is recorded for one version of each. `tools/gen-validity.mjs` has to be run for newer ones.
+- Some wrong values are not noticed; see [diagnostics](diagnostics.md#names-and-values-ub0004-to-ub0008).
+- What browsers accept is recorded for one version of each. The generators in `tools/` have to be run for newer ones.
 - The markup checker follows no variables; see [diagnostics](diagnostics.md#markup-ub4001-to-ub4007).
 - Global CSS from elsewhere that targets a modifier's name, such as `.danger`, still applies.
 - Leaving out variants does little for applications whose variants arrive as data; see
@@ -74,7 +74,8 @@ Windows (Node 26). The VS Code extension is tested on Linux only.
 - Editors other than VS Code have not been tried. Recipes cannot be renamed.
 - Nothing is cached between runs; 20,000 files take about 4 seconds. See [measurements](benchmarks.md).
 - Tokens that nothing uses are kept.
-- Diagnostics have not been evaluated on a labeled corpus.
+- What browsers discard has been [evaluated](evaluation.md) on published CSS. Which of the other findings people want is not
+  known.
 - Nothing is published: no npm packages, no extension, no release.
 
 ## Next

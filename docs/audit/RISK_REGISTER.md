@@ -2,7 +2,7 @@
 
 | Risk | Class | Now | What remains |
 | --- | --- | --- | --- |
-| Valid CSS is reported as wrong | P0 | Asked of three browsers; about 72,000 declarations per run, and 902 published files without a false report | The table ages with every browser release. Findings are "possible" warnings, and can be ignored |
+| Valid CSS is reported as wrong | P0 | Asked of three browsers; about 72,000 declarations per run, and published CSS of 53 packages without a [false report](../evaluation.md) | The table ages with every browser release. Findings are "possible" warnings, and can be ignored |
 | Ubis says "safe" where it does not know | P0 | Three-valued answers, compared with browsers on random pages | Everything in [the model's limits](../cascade-model.md) |
 | Findings in projects that never chose the rules of Ubis | P0 | Only what browsers discard, what repeats, and what has no effect. Tried on public projects | Which findings people want is not known |
 | A rewrite changes a page | P0 | Separate verifier, random tests | Scripts that edit rules; [not covered](../safety-model.md) |

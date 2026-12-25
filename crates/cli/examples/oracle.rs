@@ -115,7 +115,7 @@ fn answer(q: &Value) -> Value {
         let show = |d: &Diagnostic| {
             let lines = d.labels.iter().map(|l| line.locate(css, l.span.start).0);
             json!({
-                "code": d.code, "lines": lines.collect::<Vec<_>>(), "message": d.message,
+                "code": d.code, "lines": lines.collect::<Vec<_>>(), "message": d.message, "notes": d.notes,
                 "sure": d.confidence == Confidence::Proven, "planned": d.severity == Severity::Info,
             })
         };

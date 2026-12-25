@@ -9,7 +9,7 @@ use crate::validity_data::{
     AT_RULES, COLORS, FUNCTIONS, KNOWN, PROPERTIES, PSEUDO_CLASSES, PSEUDO_ELEMENTS, SPECIFIED,
     SPECIFIED_PSEUDOS, UNITS, WIDE, WORDS,
 };
-use crate::{at_rules, conditions};
+use crate::{at_rules, conditions, grammar};
 use std::collections::HashMap;
 use ubis_cascade::Tri;
 use ubis_cascade::property::write_set;
@@ -18,23 +18,109 @@ use ubis_syntax::{
 };
 
 /// The kinds of a value, as bits in [`PROPERTIES`].
-const NUMBER: u16 = 1;
-const LENGTH: u16 = 1 << 1;
-const PERCENTAGE: u16 = 1 << 2;
-const TIME: u16 = 1 << 3;
-const ANGLE: u16 = 1 << 4;
-const FLEX: u16 = 1 << 5;
-const COLOR: u16 = 1 << 6;
-const STRING: u16 = 1 << 7;
-const URL: u16 = 1 << 8;
-const ZERO: u16 = 1 << 9;
-/// Takes names that authors choose, so no word is wrong.
-const NAMES: u16 = 1 << 10;
-/// Takes several lengths, and nowhere a number.
-const LENGTHS: u16 = 1 << 11;
+const NUMBER: u32 = 1;
+const LENGTH: u32 = 1 << 1;
+const PERCENTAGE: u32 = 1 << 2;
+const TIME: u32 = 1 << 3;
+const ANGLE: u32 = 1 << 4;
+const FLEX: u32 = 1 << 5;
+const COLOR: u32 = 1 << 6;
+const STRING: u32 = 1 << 7;
+const URL: u32 = 1 << 8;
+const ZERO: u32 = 1 << 9;
+/// Functions by what they give, in the order of `GROUPS` in the generator.
+/// About others nothing is said.
+const GROUPS: [(u32, &[&str]); 8] = [
+    (
+        COLOR,
+        &[
+            "rgb",
+            "rgba",
+            "hsl",
+            "hsla",
+            "hwb",
+            "lab",
+            "lch",
+            "oklab",
+            "oklch",
+            "color",
+            "color-mix",
+        ],
+    ),
+    (
+        1 << 11,
+        &[
+            "linear-gradient",
+            "radial-gradient",
+            "conic-gradient",
+            "repeating-linear-gradient",
+            "repeating-radial-gradient",
+            "repeating-conic-gradient",
+            "image-set",
+        ],
+    ),
+    (
+        1 << 12,
+        &[
+            "translate",
+            "translatex",
+            "translatey",
+            "translatez",
+            "translate3d",
+            "rotate",
+            "rotatex",
+            "rotatey",
+            "rotatez",
+            "rotate3d",
+            "scale",
+            "scalex",
+            "scaley",
+            "scalez",
+            "scale3d",
+            "skew",
+            "skewx",
+            "skewy",
+            "matrix",
+            "matrix3d",
+            "perspective",
+        ],
+    ),
+    (
+        1 << 13,
+        &[
+            "blur",
+            "brightness",
+            "contrast",
+            "drop-shadow",
+            "grayscale",
+            "hue-rotate",
+            "invert",
+            "saturate",
+            "sepia",
+            "opacity",
+        ],
+    ),
+    (1 << 14, &["cubic-bezier", "steps", "linear"]),
+    (
+        1 << 15,
+        &["circle", "ellipse", "inset", "polygon", "path", "rect"],
+    ),
+    (1 << 16, &["minmax", "repeat", "fit-content"]),
+    (1 << 17, &["counter", "counters"]),
+];
+/// Takes names that authors choose, so no word is wrong. The same bit in the
+/// second column says that there can be several parts.
+const NAMES: u32 = 1 << 18;
+/// In the second column: a comma has to be between two parts.
+const COMMAS: u32 = 1 << 19;
+/// In the second column: a comma can be nowhere.
+const NO_COMMA: u32 = 1 << 20;
 
 /// Functions that put in something else, which is not known here.
 const SUBSTITUTES: [&str; 5] = ["var", "env", "attr", "if", "inherit"];
+
+/// Units that people write often, for a misspelled one.
+const COMMON: [&str; 9] = ["px", "em", "rem", "vh", "vw", "ms", "deg", "fr", "ch"];
 
 /// Longer names are not compared with others.
 const MAX_NAME: usize = 40;
@@ -287,10 +373,15 @@ impl<'a> Checker<'a> {
             });
             return;
         };
-        let (_, takes, words) = PROPERTIES[i];
+        let (_, takes, among, words) = PROPERTIES[i];
         let tokens = &self.sheet.tokens[d.value_tokens.clone()];
-        let Some(mut problem) = judge(&d.name, takes, WORDS[words as usize], tokens, self.src)
-        else {
+        let Some(mut problem) = judge(
+            &d.name,
+            (takes, among),
+            WORDS[words as usize],
+            tokens,
+            self.src,
+        ) else {
             return;
         };
         let value = normalize(d.value.of(self.src));
@@ -331,7 +422,7 @@ pub(crate) fn animation_word(word: &str) -> bool {
         || word == "none"
         || longhands.iter().any(|p| {
             PROPERTIES.binary_search_by_key(p, |x| x.0).is_ok_and(|i| {
-                WORDS[PROPERTIES[i].2 as usize]
+                WORDS[PROPERTIES[i].3 as usize]
                     .split(' ')
                     .any(|w| w == word)
             })
@@ -353,10 +444,10 @@ pub fn accepted(name: &str, value: &str) -> Tri {
         let known = name == "all" || write_set(name).is_some();
         return if known { Tri::Yes } else { Tri::Unknown };
     };
-    let (_, takes, words) = PROPERTIES[i];
+    let (_, takes, among, words) = PROPERTIES[i];
     match judge(
         name,
-        takes,
+        (takes, among),
         WORDS[words as usize],
         &lex(value).tokens,
         value,
@@ -382,8 +473,8 @@ pub(crate) fn surely(name: &str, value: &str) -> bool {
     let Ok(i) = PROPERTIES.binary_search_by_key(&name, |p| p.0) else {
         return false;
     };
-    let (_, takes, words) = PROPERTIES[i];
-    let has = |kind: u16| takes & kind != 0;
+    let (_, takes, _, words) = PROPERTIES[i];
+    let has = |kind: u32| takes & kind != 0;
     let mut tokens = lex(value).tokens;
     tokens.retain(|t| !matches!(t.kind, Kind::Whitespace | Kind::Comment));
     let single = |t: &Token| match &t.kind {
@@ -522,31 +613,56 @@ fn problem(code: &'static str, message: String) -> Problem {
     }
 }
 
-/// What is wrong with the value of a property, if none of the browsers takes it.
-fn judge(
-    property: &str,
-    takes: u16,
-    words: &'static str,
-    tokens: &[Token],
-    src: &str,
-) -> Option<Problem> {
-    let bad = |t: &Token, message: String| Problem {
-        span: Some(t.span),
-        ..problem("UB0005", message)
-    };
-    let certain = |p: Problem| Some(Problem { certain: true, ..p });
-    let text = |t: &Token| t.span.of(src);
-    let solid: Vec<&Token> = tokens
-        .iter()
-        .filter(|t| !matches!(t.kind, Kind::Whitespace | Kind::Comment))
-        .collect();
-    let Some(first) = solid.first() else {
-        return certain(problem("UB0005", format!("`{property}` has no value")));
-    };
+/// What a part of a value is. `None` if nothing can be said about it.
+fn kind(t: &Token) -> Option<u32> {
+    Some(match &t.kind {
+        Kind::Number(n) if *n == 0.0 => ZERO | NUMBER,
+        Kind::Number(_) => NUMBER,
+        Kind::Percentage => PERCENTAGE,
+        Kind::Dimension(_, u) => match u.to_ascii_lowercase().as_str() {
+            "s" | "ms" => TIME,
+            "deg" | "rad" | "grad" | "turn" => ANGLE,
+            "fr" => FLEX,
+            "dpi" | "dpcm" | "dppx" | "x" | "hz" | "khz" | "db" | "st" => return None,
+            _ => LENGTH,
+        },
+        Kind::Hash(..) => COLOR,
+        Kind::String(_) => STRING,
+        Kind::Url(_) => URL,
+        Kind::Function(f) => {
+            let f = f.to_ascii_lowercase();
+            if f == "url" {
+                return Some(URL);
+            }
+            return GROUPS
+                .iter()
+                .find(|(_, names)| names.contains(&&*f))
+                .map(|g| g.0);
+        }
+        _ => return None,
+    })
+}
 
-    // What is put in for `var()` can make anything valid. `\9` and `alpha()`
-    // are for browsers of the past, and nobody writes them by mistake.
-    let left_alone = |t: &&Token| match &t.kind {
+/// Is this the name of a color, or `currentcolor`?
+pub(crate) fn is_color(word: &str) -> bool {
+    COLORS.contains(&word)
+}
+
+pub(crate) fn is_color_function(name: &str) -> bool {
+    let more = [
+        "light-dark",
+        "contrast-color",
+        "device-cmyk",
+        "alpha",
+        "palette-mix",
+    ];
+    GROUPS[0].1.contains(&name) || more.contains(&name)
+}
+
+/// What is put in for `var()` can make anything valid. `\9` and `alpha()`
+/// are for browsers of the past, and nobody writes them by mistake.
+fn left_alone(t: &Token, src: &str) -> bool {
+    match &t.kind {
         Kind::Function(f) => {
             let f = f.to_ascii_lowercase();
             f.starts_with("--")
@@ -555,15 +671,65 @@ fn judge(
         }
         Kind::Open('{') => true,
         Kind::Ident(i) => i.eq_ignore_ascii_case("progid"),
-        _ => text(t).contains('\\'),
-    };
-    if solid.iter().any(left_alone) {
+        // An escape there is a character.
+        Kind::String(_) | Kind::Url(_) => false,
+        _ => t.span.of(src).contains('\\'),
+    }
+}
+
+/// What is wrong with the value of a property, if none of the browsers takes it.
+fn judge(
+    property: &str,
+    kinds: (u32, u32),
+    words: &'static str,
+    tokens: &[Token],
+    src: &str,
+) -> Option<Problem> {
+    let part = judge_parts(property, kinds, words, tokens, src);
+    if part.is_some() {
+        return part;
+    }
+    let space = |t: &&Token| !matches!(t.kind, Kind::Whitespace | Kind::Comment);
+    let solid: Vec<&Token> = tokens.iter().filter(space).collect();
+    // All words were tried one by one.
+    let word = matches!(&solid[..], [t] if matches!(t.kind, Kind::Ident(_)));
+    if word || solid.iter().any(|t| left_alone(t, src)) {
         return None;
     }
+    let at = grammar::misfit(property, &solid, src)?;
+    let Some(t) = solid.get(at) else {
+        return Some(problem(
+            "UB0005",
+            format!("something is missing at the end of this value of `{property}`"),
+        ));
+    };
+    let text = t.span.of(src);
+    let message = match t.kind {
+        Kind::Close(_) => format!("something is missing before `{text}`, or does not belong there"),
+        _ if solid.len() == 1 => format!("no tested browser accepts `{text}` for `{property}`"),
+        _ => format!("no tested browser accepts `{text}` at this place in `{property}`"),
+    };
+    Some(Problem {
+        span: Some(t.span),
+        ..problem("UB0005", message)
+    })
+}
 
-    // Parts of the value that are in no parentheses.
-    let mut top: Vec<&Token> = Vec::new();
+/// Units, and functions with what is in them, wherever they are. `top` gets the
+/// parts of the value that are in no parentheses.
+pub(crate) fn judge_functions<'t>(
+    solid: &[&'t Token],
+    src: &str,
+    top: &mut Vec<&'t Token>,
+) -> Option<Problem> {
+    let bad = |t: &Token, message: String| Problem {
+        span: Some(t.span),
+        ..problem("UB0005", message)
+    };
+    let certain = |p: Problem| Some(Problem { certain: true, ..p });
+    let text = |t: &Token| t.span.of(src);
     let mut depth = 0;
+    let mut open: Vec<bool> = Vec::new();
     for (i, &t) in solid.iter().enumerate() {
         if depth == 0 {
             top.push(t);
@@ -572,9 +738,18 @@ fn judge(
             Kind::Dimension(_, unit) => {
                 let unit = unit.to_ascii_lowercase();
                 if !UNITS.contains(&unit.as_str()) {
+                    let number = &text(t)[..text(t).len() - unit.len()];
+                    let mut near = COMMON.iter().filter(|u| distance(u, &unit) == 1);
+                    let meant = near.next().filter(|_| near.next().is_none());
+                    let meant = meant.map(|u| format!("{number}{u}"));
+                    let help = match &meant {
+                        Some(m) => format!("did you mean `{m}`?"),
+                        None => "write a unit such as `px`, `rem` or `%`".into(),
+                    };
                     return Some(Problem {
                         span: Some(t.span),
-                        help: Some("write a unit such as `px`, `rem` or `%`".into()),
+                        help: Some(help),
+                        edit: meant.map(|m| (t.span, m)),
                         ..problem(
                             "UB0006",
                             format!("`{}` has no unit that CSS knows", text(t)),
@@ -594,15 +769,101 @@ fn judge(
                 if let Some(message) = color_function(&name, &solid[i + 1..]) {
                     return certain(bad(t, message));
                 }
+                open.push(MATH.contains(&name.as_str()));
+                let parts = arguments(&solid[i + 1..]);
+                let color = is_color_function(&name) || name.ends_with("-gradient");
+                let mut hashes = parts.iter().flatten().filter(|_| color);
+                if let Some(p) = hashes.find_map(|t| hexadecimal(t, src)) {
+                    return Some(p);
+                }
+                let words = open.iter().all(|m| *m);
+                if let Some((t, why, edit)) =
+                    wrong_argument(&name, inside(&solid[i + 1..]), &parts, words, src)
+                {
+                    // There may be new words for gradients.
+                    return Some(Problem {
+                        edit: edit.map(|e| (t.span, e)),
+                        certain: !name.ends_with("-gradient"),
+                        ..bad(t, why)
+                    });
+                }
             }
-            Kind::Open(_) => depth += 1,
-            Kind::Close(_) => depth -= 1,
+            Kind::Open(_) => {
+                depth += 1;
+                open.push(open.last() != Some(&false));
+            }
+            Kind::Close(_) => {
+                depth -= 1;
+                open.pop();
+            }
             _ => {}
         }
     }
+    None
+}
 
-    for t in &top {
+/// What is wrong with a color such as `#12345`.
+fn hexadecimal(t: &Token, src: &str) -> Option<Problem> {
+    let Kind::Hash(h, _) = &t.kind else {
+        return None;
+    };
+    let digits = h.bytes().all(|b| b.is_ascii_hexdigit());
+    (!digits || !matches!(h.len(), 3 | 4 | 6 | 8)).then(|| Problem {
+        span: Some(t.span),
+        certain: true,
+        help: Some("write 3, 4, 6 or 8 hexadecimal digits".to_string()),
+        ..problem("UB0005", format!("`{}` is not a color", t.span.of(src)))
+    })
+}
+
+/// The same from what each part is, and not how they go together.
+/// `takes` are the kinds of a value, and of the parts of one with several.
+fn judge_parts(
+    property: &str,
+    (takes, among): (u32, u32),
+    words: &'static str,
+    tokens: &[Token],
+    src: &str,
+) -> Option<Problem> {
+    let bad = |t: &Token, message: String| Problem {
+        span: Some(t.span),
+        ..problem("UB0005", message)
+    };
+    let certain = |p: Problem| Some(Problem { certain: true, ..p });
+    let text = |t: &Token| t.span.of(src);
+    let solid: Vec<&Token> = tokens
+        .iter()
+        .filter(|t| !matches!(t.kind, Kind::Whitespace | Kind::Comment))
+        .collect();
+    let Some(first) = solid.first() else {
+        return certain(problem("UB0005", format!("`{property}` has no value")));
+    };
+
+    if solid.iter().any(|t| left_alone(t, src)) {
+        return None;
+    }
+
+    let mut top: Vec<&Token> = Vec::new();
+    if let Some(p) = judge_functions(&solid, src, &mut top) {
+        return Some(p);
+    }
+
+    for (i, t) in top.iter().enumerate() {
         match &t.kind {
+            // No property has one, so this is the next declaration.
+            Kind::Colon => {
+                let before = i.checked_sub(1).map(|i| top[i]);
+                let name = before.filter(|b| matches!(b.kind, Kind::Ident(_)));
+                let Some(name) = name.filter(|_| i > 1) else {
+                    return certain(bad(t, "`:` cannot be in a value".into()));
+                };
+                let after = solid.iter().rev().find(|x| x.span.end <= name.span.start);
+                return certain(Problem {
+                    help: Some(format!("write `;` before `{}`", text(name))),
+                    edit: after.map(|a| (Span::new(a.span.end, a.span.end), ";".to_string())),
+                    ..bad(name, format!("a `;` is missing before `{}`", text(name)))
+                });
+            }
             Kind::Delim('!') => {
                 let help = "after `!` only `important` can follow, at the end".to_string();
                 let meant = match solid.last() {
@@ -621,14 +882,9 @@ fn judge(
                 });
             }
             Kind::Bad => return certain(bad(t, format!("`{}` is broken", text(t)))),
-            Kind::Hash(h, _) => {
-                let digits = h.bytes().all(|b| b.is_ascii_hexdigit());
-                if !digits || !matches!(h.len(), 3 | 4 | 6 | 8) {
-                    let help = "write 3, 4, 6 or 8 hexadecimal digits".to_string();
-                    return certain(Problem {
-                        help: Some(help),
-                        ..bad(t, format!("`{}` is not a color", text(t)))
-                    });
+            Kind::Hash(..) => {
+                if let Some(p) = hexadecimal(t, src) {
+                    return Some(p);
                 }
             }
             _ => {}
@@ -655,9 +911,53 @@ fn judge(
         ..refused(t)
     };
     if top.len() > 1 {
+        if among == 0 {
+            return Some(problem(
+                "UB0005",
+                format!("`{property}` takes one value, and here are several"),
+            ));
+        }
+        for pair in top.windows(2) {
+            let sign = |t: &Token| matches!(t.kind, Kind::Comma | Kind::Delim(_) | Kind::Open(_));
+            if among & COMMAS != 0 && !sign(pair[0]) && !sign(pair[1]) {
+                // A word that the property never takes is the mistake, not the comma.
+                let foreign = |t: &&Token| match &t.kind {
+                    Kind::Ident(w) => {
+                        let w = w.to_ascii_lowercase();
+                        takes & NAMES == 0 && !w.starts_with('-') && !own().any(|x| x == w)
+                    }
+                    _ => false,
+                };
+                if let Some(t) = pair.iter().copied().find(|t| foreign(t)) {
+                    return Some(Problem {
+                        typo: Some((text(t).to_string(), own().collect())),
+                        ..refused(t)
+                    });
+                }
+                let before = Span::new(pair[0].span.end, pair[0].span.end);
+                return Some(Problem {
+                    help: Some("write a comma between the two".into()),
+                    edit: Some((before, ",".into())),
+                    ..bad(
+                        pair[1],
+                        format!("`{property}` takes several values only with commas"),
+                    )
+                });
+            }
+        }
         for t in &top {
+            if among & NO_COMMA != 0 && t.kind == Kind::Comma {
+                return Some(bad(t, format!("`{property}` takes no commas")));
+            }
+            // For fonts, it can be part of a name.
+            if is(t, &["inherit", "initial", "unset"]) && !property.starts_with("font") {
+                return certain(bad(t, format!("`{}` has to be the whole value", text(t))));
+            }
+            if kind(t).is_some_and(|k| among & k == 0) {
+                let length = matches!(t.kind, Kind::Number(_)) && among & LENGTH != 0;
+                return Some(if length { unitless(t) } else { refused(t) });
+            }
             let word = match &t.kind {
-                Kind::Number(n) if *n != 0.0 && takes & LENGTHS != 0 => return Some(unitless(t)),
                 Kind::Ident(w) if takes & NAMES == 0 && !w.starts_with('-') => w,
                 _ => continue,
             };
@@ -671,33 +971,18 @@ fn judge(
         }
         return None;
     }
-    let kind = match &first.kind {
-        Kind::Ident(w) => {
-            let lower = w.to_ascii_lowercase();
-            let fits = takes & NAMES != 0
-                || w.starts_with('-')
-                || is(first, WIDE)
-                || own().any(|x| x == lower);
-            return (!fits).then(|| Problem {
-                typo: Some((w.clone(), own().collect())),
-                ..refused(first)
-            });
-        }
-        Kind::Number(n) if *n == 0.0 => ZERO | NUMBER,
-        Kind::Number(_) => NUMBER,
-        Kind::Percentage => PERCENTAGE,
-        Kind::Dimension(_, u) => match u.to_ascii_lowercase().as_str() {
-            "s" | "ms" => TIME,
-            "deg" | "rad" | "grad" | "turn" => ANGLE,
-            "fr" => FLEX,
-            "dpi" | "dpcm" | "dppx" | "x" | "hz" | "khz" | "db" | "st" => return None,
-            _ => LENGTH,
-        },
-        Kind::Hash(..) => COLOR,
-        Kind::String(_) => STRING,
-        Kind::Url(_) => URL,
-        _ => return None,
-    };
+    if let Kind::Ident(w) = &first.kind {
+        let lower = w.to_ascii_lowercase();
+        let fits = takes & NAMES != 0
+            || w.starts_with('-')
+            || is(first, WIDE)
+            || own().any(|x| x == lower);
+        return (!fits).then(|| Problem {
+            typo: Some((w.clone(), own().collect())),
+            ..refused(first)
+        });
+    }
+    let kind = kind(first)?;
     if takes & kind != 0 {
         return None;
     }
@@ -705,6 +990,223 @@ fn judge(
         return Some(unitless(first));
     }
     Some(refused(first))
+}
+
+/// All parts of a sum in these are of one type.
+const MATH: [&str; 4] = ["calc", "min", "max", "clamp"];
+
+/// What is between the commas up to the closing parenthesis, without what is in
+/// others: that counts as the parenthesis or function that opens it.
+fn arguments<'t>(rest: &[&'t Token]) -> Vec<Vec<&'t Token>> {
+    let mut out = vec![Vec::new()];
+    let mut depth = 0;
+    for &t in rest {
+        match &t.kind {
+            Kind::Close(_) if depth == 0 => break,
+            Kind::Close(_) => depth -= 1,
+            Kind::Comma if depth == 0 => out.push(Vec::new()),
+            k => {
+                if let (0, Some(last)) = (depth, out.last_mut()) {
+                    last.push(t);
+                }
+                depth += usize::from(matches!(k, Kind::Function(_) | Kind::Open(_)));
+            }
+        }
+    }
+    out
+}
+
+/// Everything up to the closing parenthesis.
+fn inside<'a, 't>(rest: &'a [&'t Token]) -> &'a [&'t Token] {
+    let mut depth = 0;
+    let end = rest.iter().position(|t| {
+        match t.kind {
+            Kind::Close(_) if depth == 0 => return true,
+            Kind::Close(_) => depth -= 1,
+            Kind::Function(_) | Kind::Open(_) => depth += 1,
+            _ => {}
+        }
+        false
+    });
+    &rest[..end.unwrap_or(rest.len())]
+}
+
+/// A part of a function that no browser takes there, with what to write.
+/// `words` says that the word in a sum cannot be the channel of a color.
+fn wrong_argument<'t>(
+    name: &str,
+    whole: &[&'t Token],
+    parts: &[Vec<&'t Token>],
+    words: bool,
+    src: &str,
+) -> Option<(&'t Token, String, Option<String>)> {
+    let text = |t: &Token| t.span.of(src).to_string();
+    let number = |t: &Token| matches!(t.kind, Kind::Number(_));
+    if name.ends_with("-gradient") {
+        let known = |w: &str| [KNOWN, COLORS, WIDE].iter().any(|l| l.contains(&w));
+        let wrong = parts.iter().flatten().find(
+            |t| matches!(&t.kind, Kind::Ident(w) if !w.starts_with('-') && !known(&w.to_ascii_lowercase())),
+        );
+        if let Some(t) = wrong {
+            let w = text(t).to_ascii_lowercase();
+            let sides = ["to", "left", "right", "top", "bottom", "circle", "ellipse"];
+            let mut near = COLORS.iter().chain(&sides).filter(|k| distance(k, &w) == 1);
+            let meant = near.next().filter(|_| near.next().is_none());
+            let hint = meant.map_or(String::new(), |k| format!("; perhaps `{k}` was meant"));
+            let m = format!("`{w}` is no color and no direction{hint}");
+            return Some((t, m, meant.map(|k| k.to_string())));
+        }
+    }
+    if !MATH.contains(&name) {
+        let unit = match name {
+            "translate" | "translatex" | "translatey" | "translatez" | "translate3d" => "px",
+            "rotate" | "rotatex" | "rotatey" | "rotatez" | "skew" | "skewx" | "skewy" => "deg",
+            "linear-gradient" | "repeating-linear-gradient" => "deg",
+            _ => return None,
+        };
+        // The others have colors with places, where a unit is missing, too.
+        let parts = if name.ends_with("gradient") {
+            &parts[..1]
+        } else {
+            parts
+        };
+        let one = |p: &Vec<&'t Token>| match p[..] {
+            [t] if matches!(t.kind, Kind::Number(n) if n != 0.0) => Some(t),
+            _ => None,
+        };
+        let t = parts.iter().find_map(one)?;
+        let (written, meant) = (text(t), format!("{}{unit}", text(t)));
+        let m = format!("`{written}` needs a unit in `{name}()`: `{meant}`");
+        return Some((t, m, Some(meant)));
+    }
+    // Words first, as they say more.
+    for term in parts
+        .iter()
+        .flat_map(|p| p.split(|t| matches!(t.kind, Kind::Delim('+' | '-'))))
+    {
+        if let [t] = term[..]
+            && let Kind::Ident(w) = &t.kind
+            && words
+            && !w.starts_with('-')
+            && !CONSTANTS.contains(&&*w.to_ascii_lowercase())
+        {
+            return Some((t, format!("`{w}` cannot be part of `{name}()`"), None));
+        }
+    }
+    let (bare, sized) = mixed(whole).err()?;
+    let meant = match (bare, sized) {
+        ([t], [s]) if number(t) => match &s.kind {
+            Kind::Dimension(..) if kind(s) != Some(LENGTH) => None,
+            _ => Some(format!("{}px", text(t))),
+        },
+        _ => None,
+    };
+    let all = |t: &[&Token]| match t {
+        [first, .., last] => Span::new(first.span.start, last.span.end).of(src),
+        [one] => one.span.of(src),
+        [] => "",
+    };
+    let m = format!(
+        "`{}` and `{}` cannot be together in `{name}()`: one has a unit",
+        all(bare),
+        all(sized)
+    );
+    Some((bare.first()?, m, meant))
+}
+
+const CONSTANTS: [&str; 4] = ["e", "pi", "infinity", "nan"];
+
+/// Two terms that cannot be added: a number, and something with a unit.
+type Mixed<'a, 't> = (&'a [&'t Token], &'a [&'t Token]);
+
+/// Whether a sum, or each of several with commas between, has a unit. `None` if
+/// that is not known.
+fn mixed<'a, 't>(all: &'a [&'t Token]) -> Result<Option<bool>, Mixed<'a, 't>> {
+    let (mut bare, mut sized) = (None, None);
+    let mut known = true;
+    let mut from = 0;
+    let mut depth = 0;
+    for i in 0..=all.len() {
+        let ends = match all.get(i).map(|t| &t.kind) {
+            None => true,
+            Some(Kind::Function(_) | Kind::Open(_)) => {
+                depth += 1;
+                false
+            }
+            Some(Kind::Close(_)) => {
+                depth -= 1;
+                false
+            }
+            Some(Kind::Comma | Kind::Delim('+' | '-')) => depth == 0,
+            _ => false,
+        };
+        if !ends {
+            continue;
+        }
+        let term = &all[from..i];
+        from = i + 1;
+        match product(term)? {
+            Some(false) => bare = bare.or(Some(term)),
+            Some(true) => sized = sized.or(Some(term)),
+            None => known = false,
+        }
+    }
+    match (bare, sized) {
+        (Some(b), Some(s)) => Err((b, s)),
+        (_, s) => Ok(known.then_some(s.is_some())),
+    }
+}
+
+fn product<'a, 't>(term: &'a [&'t Token]) -> Result<Option<bool>, Mixed<'a, 't>> {
+    let mut units = 0;
+    let mut i = 0;
+    // `None` at the beginning, then the sign before a factor.
+    let mut sign = None;
+    while i < term.len() {
+        let mut next = i + 1;
+        let unit = match &term[i].kind {
+            Kind::Number(_) => false,
+            Kind::Dimension(..) | Kind::Percentage => true,
+            Kind::Ident(w) if CONSTANTS.contains(&&*w.to_ascii_lowercase()) => false,
+            Kind::Open('(') | Kind::Function(_) => {
+                let mut depth = 0;
+                let close = term[i..].iter().position(|t| {
+                    match t.kind {
+                        Kind::Open(_) | Kind::Function(_) => depth += 1,
+                        Kind::Close(_) => depth -= 1,
+                        _ => {}
+                    }
+                    depth == 0
+                });
+                let Some(close) = close else { return Ok(None) };
+                next = i + close + 1;
+                let sum = match &term[i].kind {
+                    Kind::Function(f) => MATH.contains(&&*f.to_ascii_lowercase()),
+                    _ => true,
+                };
+                if !sum {
+                    return Ok(None);
+                }
+                match mixed(&term[i + 1..i + close])? {
+                    Some(unit) => unit,
+                    None => return Ok(None),
+                }
+            }
+            _ => return Ok(None),
+        };
+        if unit && sign == Some('/') {
+            return Ok(None);
+        }
+        units += usize::from(unit);
+        i = next;
+        match term.get(i).map(|t| &t.kind) {
+            Some(Kind::Delim(c @ ('*' | '/'))) => sign = Some(*c),
+            None => return Ok((units < 2).then_some(units == 1)),
+            _ => return Ok(None),
+        }
+        i += 1;
+    }
+    Ok(None)
 }
 
 /// What makes a color such as `rgb(…)` invalid, in its simple forms. `rest` is
@@ -766,7 +1268,21 @@ mod tests {
     #[test]
     fn data_is_sorted() {
         assert!(PROPERTIES.windows(2).all(|w| w[0].0 < w[1].0));
-        assert!(PROPERTIES.iter().all(|p| (p.2 as usize) < WORDS.len()));
+        assert!(PROPERTIES.iter().all(|p| (p.3 as usize) < WORDS.len()));
+    }
+
+    #[test]
+    fn the_part_that_does_not_fit() {
+        for (value, at) in [
+            ("border: 1px center red", "`center` at this place"),
+            ("margin: 1px 2px 3px 4px 5px", "`5px` at this place"),
+            ("flex: 1 1 0 9", "`9` at this place"),
+            ("z-index: 1.5", "`1.5` for `z-index`"),
+        ] {
+            let list = found(&format!(".a {{ {value} }}"));
+            assert_eq!(list.len(), 1, "{value}: {list:#?}");
+            assert!(list[0].message.contains(at), "{value}: {}", list[0].message);
+        }
     }
 
     #[test]
@@ -801,10 +1317,60 @@ mod tests {
                 "UB0006",
                 "write a unit such as `px`, `rem` or `%`",
             ),
+            ("width: calc(1px + 2pxx)", "UB0006", "did you mean `2px`?"),
             (
-                "width: calc(1px + 2pxx)",
+                "width: 2rm",
                 "UB0006",
                 "write a unit such as `px`, `rem` or `%`",
+            ),
+            (
+                "border: 1 solid red",
+                "UB0005",
+                "a length needs a unit: `1px`",
+            ),
+            ("transition: left 100 ease", "UB0005", ""),
+            ("color: red blue", "UB0005", ""),
+            ("right: \"a\"", "UB0005", ""),
+            ("margin: 1px url(a.png)", "UB0005", ""),
+            ("border-color: cubic-bezier(0, 0, 1, 1)", "UB0005", ""),
+            ("color: red top: 0", "UB0005", "write `;` before `top`"),
+            ("color: red :top", "UB0005", ""),
+            ("width: calc(100% - 5)", "UB0005", ""),
+            ("width: min(3, 10px)", "UB0005", ""),
+            ("transform: rotate(5)", "UB0005", ""),
+            ("transform-origin: calc(100% - center)", "UB0005", ""),
+            ("padding: inherit 0", "UB0005", ""),
+            ("margin: calc((1rem * 1.5 + 1) * 7)", "UB0005", ""),
+            ("height: calc(2 / 2 + 1rem)", "UB0005", ""),
+            ("border-left: -1px", "UB0005", ""),
+            ("margin: 1px 1px 1px 1px 1px", "UB0005", ""),
+            (
+                "text-decoration: overline double underline red red",
+                "UB0005",
+                "",
+            ),
+            (
+                "background: linear-gradient(red, #12345)",
+                "UB0005",
+                "write 3, 4, 6 or 8 hexadecimal digits",
+            ),
+            ("background: linear-gradient(45, red, blue)", "UB0005", ""),
+            (
+                "background: linear-gradient(to tp, red, blue)",
+                "UB0005",
+                "",
+            ),
+            ("transform: scale(1), scale(2)", "UB0005", ""),
+            (
+                "background-image: url(a) url(b)",
+                "UB0005",
+                "write a comma between the two",
+            ),
+            // The word is the mistake, and not a comma that is missing.
+            (
+                "transition-timing-function: eas linear",
+                "UB0005",
+                "did you mean `ease`?",
             ),
             ("width: 20", "UB0005", "a length needs a unit: `20px`"),
             ("margin: 0 12", "UB0005", "a length needs a unit: `12px`"),
@@ -835,12 +1401,24 @@ mod tests {
             "-webkit-box-orient: vertical",
             "display: INLINE-Block",
             "margin: 0 auto",
+            "width: calc((100% - 5px) * 2 + 1em / 3)",
+            "width: calc(pi * 1px + 2px)",
+            "width: calc(1px * (2 + 3) - (1em + 2%) / 2)",
+            "width: calc(1px / 1em * 1px + 2px)",
+            "line-height: calc(1px / 1em + 2)",
+            "color: rgb(from red calc(r + 1) g b)",
+            "background: linear-gradient(in oklch longer hue, #000, Red 1px 2px)",
+            "background: radial-gradient(closest-side at left 1px top 2px, red, blue)",
+            "background: conic-gradient(from 1deg at 1px 2px, var(--a), blue)",
+            "transform: rotate(0) translate(0, 1px) scale(2)",
+            "font-family: Foo inherit",
+            "content: '\\f101'",
             "margin: 0 0 0",
             "line-height: 1.5",
             "flex: 1 1 0",
             "flex: 1 2 10px",
             "opacity: .5",
-            "animation: spin 1s banana",
+            "animation: 1s banana",
             "will-change: banana",
             "grid-area: banana",
             "font: 12px/1.5 Banana, serif",

@@ -11,7 +11,8 @@ const webref = readFileSync(require.resolve("@webref/css/css.json"), "utf8");
 const { types, properties, atrules } = require("css-tree/definition-syntax-data").default ?? require("css-tree/definition-syntax-data");
 const tree = JSON.stringify([types, properties, atrules]);
 const idents = (text) => new Set(text.toLowerCase().match(/[a-z](?:[a-z0-9-]*[a-z0-9])?/g).filter((w) => w.length < 40));
-const words = [...new Set([...idents(webref), ...idents(tree)])].sort();
+// The last one is from an old draft, and WebKit still takes it.
+const words = [...new Set([...idents(webref), ...idents(tree), "horizontal-bt"])].sort();
 // Words that can be part of a value, not those of explanations.
 const syntaxes = JSON.stringify([Object.values(types), Object.values(properties)]);
 const parts = [...new Set([...idents(syntaxes), ...idents(JSON.stringify(JSON.parse(webref), (k, v) => (k === "prose" || k === "href" ? undefined : v)))])];
@@ -36,6 +37,82 @@ const KINDS = {
   url: ["url(a)", "url(#a)", 'url("a.svg")'],
   zero: ["0"],
 };
+// Functions by what they give, in the order of the constants, too. The names
+// are in `GROUPS` in validity.rs.
+const GROUPS = {
+  colors: ["rgb(1 2 3)", "color-mix(in srgb, red, blue)"],
+  images: ["linear-gradient(red, blue)", "radial-gradient(red, blue)", 'image-set("a" 1x)'],
+  transforms: ["translate(1px)", "translate3d(1px, 1px, 1px)", "rotate(1deg)", "scale(2)", "skew(1deg)", "perspective(1px)"],
+  filters: ["blur(1px)", "opacity(1)", "brightness(1)", "drop-shadow(1px 1px)"],
+  easings: ["cubic-bezier(0, 0, 1, 1)", "steps(2)", "linear(0, 1)"],
+  shapes: ["circle(1px)", "ellipse(1px 1px)", "inset(1px)", "polygon(0 0, 1px 1px)", 'path("M0 0L1 1")', "rect(1px, 1px, 1px, 1px)", "rect(1px 1px 1px 1px)"],
+  tracks: ["minmax(1px, 1fr)", "repeat(2, 1px)", "fit-content(1px)"],
+  counters: ["counter(a)", 'counters(a, "b")'],
+};
+
+// What the grammar in css-tree lets a value consist of, outside of
+// parentheses. The browsers are only asked about some combinations, so this has
+// to agree before a part is refused.
+const written = { ...Object.fromEntries(named.filter((p) => p.value).map((p) => [p.name, p.value])), ...properties };
+const { definitionSyntax } = require("css-tree");
+const BASIC = {
+  number: ["number", "zero"], integer: ["number", "zero"], length: ["length", "zero"], percentage: ["percentage"],
+  "length-percentage": ["length", "zero", "percentage"], time: ["time"], angle: ["angle", "zero"], flex: ["flex"], string: ["string"],
+  url: ["url"], "hex-color": ["color"], "custom-ident": ["name"], ident: ["name"], "dashed-ident": ["name"], "custom-property-name": ["name"],
+};
+const groupOf = (f) => Object.keys(GROUPS).filter((g) => GROUPS[g].some((v) => v.startsWith(`${f.toLowerCase()}(`)));
+const ANY = { kinds: new Set([...Object.keys(KINDS), ...Object.keys(GROUPS)]), most: Infinity, row: Infinity, comma: true };
+// `most` parts in all, `row` of them between two commas.
+const grammar = (syntax, open = []) => {
+  const one = (kinds) => ({ kinds: new Set(kinds), most: 1, row: 1, comma: false });
+  const read = (node) => {
+    switch (node.type) {
+      case "Group": {
+        const list = [];
+        const rows = [0];
+        let depth = 0;
+        for (const t of node.terms) {
+          const text = t.type === "Token" ? t.value : t.type === "Multiplier" && t.term.type === "Token" ? t.term.value : "";
+          if (depth && text === ")") { depth--; continue; }
+          if (!depth) {
+            const x = read(t);
+            list.push(x);
+            if (text === ",") rows.push(0);
+            else rows.push(rows.pop() + x.row);
+          }
+          if (t.type === "Function") depth++;
+        }
+        const most = list.map((x) => x.most);
+        const either = node.combinator === "|";
+        return {
+          kinds: new Set(list.flatMap((x) => [...x.kinds])),
+          most: either ? Math.max(0, ...most) : most.reduce((a, b) => a + b, 0),
+          row: either ? Math.max(0, ...list.map((x) => x.row)) : Math.max(...rows),
+          comma: rows.length > 1 || list.some((x) => x.comma),
+        };
+      }
+      case "Multiplier": {
+        const x = read(node.term);
+        const times = (n) => (node.max === 0 ? Infinity : n * node.max);
+        return { ...x, most: times(x.most), row: node.comma ? x.row : times(x.row), comma: x.comma || node.comma };
+      }
+      case "Function": return one(groupOf(node.name));
+      case "Type": {
+        if (node.name in BASIC) return one(BASIC[node.name]);
+        // Everything about colors is left to the browsers.
+        if (node.name === "color") return one(["color", "colors"]);
+        return types[node.name] ? grammar(types[node.name], [...open, node.name]) : ANY;
+      }
+      case "Property": return written[node.name] ? grammar(written[node.name], [...open, node.name]) : ANY;
+      case "Token": return { ...one([]), comma: node.value === "," };
+      default: return one([]);
+    }
+  };
+  // One that contains itself.
+  if (new Set(open).size < open.length) return ANY;
+  return read(definitionSyntax.parse(syntax));
+};
+const grammars = new Map(Object.entries(written).map(([p, syntax]) => [p, grammar(syntax)]));
 
 // The same for features of media and containers. The order is that of the
 // constants in conditions.rs.
@@ -45,7 +122,7 @@ const features = (name) => {
   return [...own, ...own.flatMap((n) => ["min", "max"].map((m) => (n.startsWith("-webkit-") ? n.replace("-webkit-", `-webkit-${m}-`) : `${m}-${n}`)))];
 };
 
-const probe = ({ words, maybe, parts, pseudos, KINDS, TAKES, media, container }) => {
+const probe = ({ words, maybe, parts, pseudos, KINDS, GROUPS, TAKES, media, container }) => {
   const el = document.createElement("div");
   const names = new Set();
   for (const key in el.style) {
@@ -59,7 +136,8 @@ const probe = ({ words, maybe, parts, pseudos, KINDS, TAKES, media, container })
   for (const p of names) {
     const ok = (v) => CSS.supports(p, v);
     if (!ok("initial")) continue;
-    const kinds = Object.keys(KINDS).filter((k) => KINDS[k].some(ok));
+    const samples = { ...KINDS, ...GROUPS };
+    const kinds = Object.keys(samples).filter((k) => samples[k].some(ok));
     const own = words.filter(ok);
     // What can stand next to something else.
     const near = [...Object.values(KINDS).flat(), ...own.slice(0, 12)].filter(ok).slice(0, 16);
@@ -67,9 +145,16 @@ const probe = ({ words, maybe, parts, pseudos, KINDS, TAKES, media, container })
     const forms = near.flatMap((n) => [(w) => `${w} ${n}`, (w) => `${n} ${w}`, (w) => `${w} / ${n}`, (w) => `${n} / ${w}`, (w) => `${w}, ${n}`, (w) => `${n}, ${w}`]);
     const names = ok(free) || forms.some((f) => ok(f(free)));
     if (!names) for (const f of forms.slice(0, 24)) for (const w of parts) if (!partners.has(w) && ok(f(w))) partners.add(w);
-    // A list of lengths in which a number never fits.
-    const lengths = ok("1px 2px") && !["1 2px", "1px 1", "1 1", "1", "1px 1px 1", "1 1px 1px", "1px / 1", "1 / 1px"].some(ok);
-    out[p] = { kinds, own, names, lengths };
+    // Which kinds can be next to something else, and whether anything can.
+    const beside = [...near, ...Object.values(GROUPS).flat().filter(ok), free];
+    const joined = beside.flatMap((n) => [(w) => `${w} ${n}`, (w) => `${n} ${w}`, (w) => `${w} / ${n}`, (w) => `${n} / ${w}`, (w) => `${w}, ${n}`, (w) => `${n}, ${w}`]);
+    const among = Object.keys(samples).filter((k) => samples[k].some((v) => joined.some((f) => ok(f(v)))));
+    const some = names ? [free] : own.slice(0, 60);
+    const several = among.length > 0 || some.some((w) => joined.some((f) => ok(f(w))) || some.some((x) => ok(`${w} ${x}`) || ok(`${w}, ${x}`)));
+    const tested = [...Object.values(samples).flat(), ...some];
+    const row = tested.some((w) => joined.some((f, i) => i % 6 < 4 && ok(f(w)))) || some.some((w) => some.some((x) => ok(`${w} ${x}`)));
+    const comma = tested.some((w) => joined.some((f, i) => i % 6 > 3 && ok(f(w)))) || some.some((w) => some.some((x) => ok(`${w}, ${x}`)));
+    out[p] = { kinds, own, names, among, several, row, comma };
   }
   // Which names a selector can have after one colon, and after two.
   const inside = ["", "(a)", "(2n)", "(ltr)", "(en)", "(*)", "(1)", "(select)"];
@@ -104,7 +189,7 @@ const results = await Promise.all(
   [chromium, firefox, webkit].map(async (type) => {
     const browser = await type.launch();
     const page = await browser.newPage();
-    const data = await page.evaluate(probe, { words, maybe, parts, pseudos, KINDS, TAKES, media: features("media"), container: features("container") });
+    const data = await page.evaluate(probe, { words, maybe, parts, pseudos, KINDS, GROUPS, TAKES, media: features("media"), container: features("container") });
     const label = `${type.name()} ${browser.version()}`;
     await browser.close();
     return { label, ...data };
@@ -114,13 +199,24 @@ const results = await Promise.all(
 const table = new Map();
 for (const { out } of results)
   for (const [p, d] of Object.entries(out)) {
-    const e = table.get(p) ?? { kinds: new Set(), own: new Set(), names: false, lengths: true };
+    const e = table.get(p) ?? { kinds: new Set(), own: new Set(), names: false, among: new Set(), several: false, row: false, comma: false };
     d.kinds.forEach((k) => e.kinds.add(k));
     d.own.forEach((w) => e.own.add(w));
     e.names ||= d.names;
-    e.lengths &&= d.lengths;
+    d.among.forEach((k) => e.among.add(k));
+    e.several ||= d.several;
+    e.row ||= d.row;
+    e.comma ||= d.comma;
     table.set(p, e);
   }
+for (const [p, e] of table) {
+  const says = grammars.get(p) ?? ANY;
+  says.kinds.forEach((k) => e.among.add(k));
+  e.several ||= says.most > 1;
+  e.row ||= says.row > 1;
+  e.comma ||= says.comma;
+  e.names ||= says.kinds.has("name");
+}
 const every = [...table.values()].map((e) => e.own);
 const wide = words.filter((w) => every.every((s) => s.has(w)));
 const painted = [...table.values()].filter((e) => e.kinds.has("color") && !e.names).map((e) => e.own);
@@ -139,9 +235,10 @@ const rows = [...table].sort((a, b) => byName(a[0], b[0])).map(([p, e]) => {
   if (e.kinds.has("color") && colors.every((c) => own.has(c))) colors.forEach((c) => own.delete(c));
   const text = e.names ? "" : [...own].sort(byName).join(" ");
   if (!lists.includes(text)) lists.push(text);
-  const flags = Object.keys(KINDS).reduce((n, k, i) => n | (e.kinds.has(k) ? 1 << i : 0), 0);
-  const more = (e.names ? 1 << 10 : 0) | (e.lengths ? 1 << 11 : 0);
-  return `    (${JSON.stringify(p)}, ${flags | more}, ${lists.indexOf(text)}),`;
+  const all = [...Object.keys(KINDS), ...Object.keys(GROUPS)];
+  const flags = (set) => all.reduce((n, k, i) => n | (set.has(k) ? 1 << i : 0), 0);
+  const names = e.names ? 1 << all.length : 0;
+  return `    (${JSON.stringify(p)}, ${flags(e.kinds) | names}, ${e.several ? flags(e.among) | (1 << all.length) | (e.row ? 0 : 2 << all.length) | (e.comma ? 0 : 4 << all.length) : 0}, ${lists.indexOf(text)}),`;
 });
 const conditions = (at) => {
   const all = new Map();
@@ -161,10 +258,11 @@ writeFileSync(
   `// @generated by tools/gen-validity.mjs. Do not edit.
 // Sources: ${results.map((r) => r.label).join(", ")}; words from @webref/css ${JSON.parse(readFileSync(require.resolve("@webref/css/package.json"))).version} and css-tree ${JSON.parse(readFileSync(require.resolve("css-tree/package.json"))).version}.
 
-/// Properties, what kinds of values they take (see \`validity.rs\`), and which
-/// of [\`WORDS\`] has their keywords.
+/// Properties, what kinds of values they take (see \`validity.rs\`), what kinds
+/// of parts a value of several has, or 0 if it has only one, and which of
+/// [\`WORDS\`] has their keywords.
 #[rustfmt::skip]
-pub static PROPERTIES: &[(&str, u16, u16)] = &[
+pub static PROPERTIES: &[(&str, u32, u32, u16)] = &[
 ${rows.join("\n")}
 ];
 

@@ -30,7 +30,7 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 | [S1](#s1-class-expressions-in-check) | P1 | Class expressions in `check` | | VERIFIED |
 | [E1](#e1-sarif) | P1 | SARIF | | VERIFIED |
 | [E3](#e3-a-first-release) | P1 | A first release | | BLOCKED |
-| [V1](#v1-comparison-and-corpus) | P1 | Comparison and corpus | | NOT_STARTED |
+| [V1](#v1-comparison-and-corpus) | P1 | Comparison and corpus | | VERIFIED |
 | [V2](#v2-independent-review) | P1 | Independent review of everything above | all | NOT_STARTED |
 | [D2](#d2-impact-of-a-change) | P2 | Impact of a change | U1 | VERIFIED |
 | [S2](#s2-a-graph-of-what-uses-what) | P2 | A graph of what uses what | | NOT_STARTED |
@@ -128,7 +128,7 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
   four in five for compressed Sass, and half for Lightning CSS, which records only rules. The comparison found three
   mistakes on the way: Sass counts the byte order mark, Lightning CSS seems to count columns in bytes, and Tailwind gives
   several places for one.
-- **Remaining:** A source that was itself generated is not followed further. Maps by webpack keep their own addresses.
+- **Remaining:** A source that was itself generated is not followed further.
 
 ## T2: Tailwind and Bootstrap
 
@@ -172,12 +172,13 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 
 - **Description:** Report misspelled properties, values, units, selectors and at-rules (UB0004 to UB0008).
 - **Accepted when:** nothing that a tested browser accepts is reported, for random declarations and for published CSS.
-- **Source:** `crates/analysis/src/validity.rs`, `validity_data.rs`, `tools/gen-validity.mjs`
+- **Source:** `validity.rs`, `grammar.rs` and their data in `crates/analysis/src/`; `tools/gen-validity.mjs`,
+  `tools/gen-grammar.mjs`
 - **Tests:** `tests/browser/validity.test.mjs`; the tests in `validity.rs`; `misspelled_css_is_a_warning_and_still_compiles`
 - **Evidence:** About 72,000 declarations in each run, with several seeds. None of those accepted was reported. The same for
-  the values in 902 published files.
-- **Remaining:** About 41% of the random declarations that all browsers drop are reported; the rest is not noticed. The table
-  has to be generated again for new browsers. See [ADR 9](../adr/0009-validity-from-browsers.md).
+  the published CSS of 53 packages. Of mistakes made in it, over 99% are [found](../evaluation.md).
+- **Remaining:** About 63% of the random declarations that browsers drop are reported. The tables have to be generated again
+  for new browsers. See [ADR 9](../adr/0009-validity-from-browsers.md).
 
 ## C3: `explain` and invalid declarations
 
@@ -325,11 +326,14 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 
 ## V1: Comparison and corpus
 
-- **Description:** The same projects with other tools, and stylesheets in which people have marked the real problems.
+- **Description:** Mistakes found and correct CSS reported in published stylesheets, by Ubis and five other tools.
 - **Accepted when:** anyone can run the comparison again, and it shows where Ubis is worse.
-- **Source:** none yet.
-- **Tests, evidence:** none yet.
-- **Remaining:** everything.
+- **Source:** `tests/evaluation/evaluate.mjs`
+- **Evidence:** [Evaluation](../evaluation.md): 99.4% of 6,699 mistakes in packages that were not used to improve Ubis, and
+  none of 13,403 correct things reported. Stylelint finds more in three of the fourteen kinds. Looking at what was missed
+  led to the grammars of C2.
+- **Remaining:** Browsers decide, and no person. Findings about classes, conflicts and repetition are not part of it, nor are
+  whole projects built with other tools.
 
 ## V2: Independent review
 

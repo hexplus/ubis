@@ -58,7 +58,7 @@ pub fn run(a: &RenameArgs) -> Result<bool> {
         write(&changes)?;
     }
     match a.format {
-        Output::Json => println!("{:#}", to_json(&index, &r, &changes, a.dry_run)),
+        Output::Json => say!("{:#}", to_json(&index, &r, &changes, a.dry_run)),
         Output::Human => print(&index, &symbol, &r, &changes, a),
     }
     Ok(true)
@@ -97,22 +97,22 @@ fn place(index: &Index, source: usize, span: Span) -> (String, usize, usize) {
 
 fn print(index: &Index, s: &Symbol, r: &Renamed, changes: &[Change], a: &RenameArgs) {
     for c in changes {
-        println!("{}", c.diff());
+        say!("{}", c.diff());
     }
     if !r.left.is_empty() {
-        println!("not changed, look at these:");
+        say!("not changed, look at these:");
     }
     for (source, span, why) in &r.left {
         let (file, line, column) = place(index, *source, *span);
-        println!(
+        say!(
             "  {file}:{line}:{column} `{}`: {why}",
             span.of(&index.sources[*source].text)
         );
     }
     for n in &r.notes {
-        println!("note: {n}");
+        say!("note: {n}");
     }
-    println!(
+    say!(
         "{} {} place(s) of `{}` in {} file(s); {} left to you",
         if a.dry_run { "would change" } else { "changed" },
         r.edits.len(),

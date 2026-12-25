@@ -1862,6 +1862,30 @@ fn addresses_of_webpack_are_files() {
     }
 }
 
+#[test]
+fn output_that_nobody_reads_is_no_panic() {
+    let d = Dir::new("pipe");
+    d.write(
+        "a.css",
+        &".a { colr: red }\n@media print { .b { colour: red } }\n".repeat(3000),
+    );
+    let mut child = Command::new(env!("CARGO_BIN_EXE_ubis"))
+        .args(["analyze", "a.css", "--format", "json"])
+        .current_dir(&d.0)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    drop(child.stdout.take());
+    let o = child.wait_with_output().unwrap();
+    assert_eq!(o.status.code(), Some(2));
+    assert!(
+        o.stderr.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+}
+
 /// What `ubis mcp` answers to these messages, one for each line.
 fn mcp(d: &Dir, messages: &str) -> Vec<serde_json::Value> {
     use std::io::Write;

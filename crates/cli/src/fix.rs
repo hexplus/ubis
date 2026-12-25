@@ -72,7 +72,7 @@ pub fn run(a: &FixArgs) -> Result<bool> {
         write(&p.files)?;
     }
     if a.format == Output::Json {
-        println!("{:#}", to_json(&p, a.dry_run));
+        say!("{:#}", to_json(&p, a.dry_run));
     } else {
         print(&p, a.dry_run);
     }
@@ -131,25 +131,25 @@ fn manual(p: &Plan) -> usize {
 
 fn print(p: &Plan, dry_run: bool) {
     for f in &p.files {
-        println!("{}", f.diff());
+        say!("{}", f.diff());
     }
     if !p.left.is_empty() {
-        println!("not corrected:");
+        say!("not corrected:");
     }
     for (i, why) in &p.left {
         let d = &p.before.diagnostics[*i];
         let at = &d.labels[0];
         let file = &p.before.sources[at.source];
         let (line, column) = ubis_syntax::locate(&file.text, at.span.start);
-        println!("  {}:{line}:{column} {}: {}", file.path, d.code, d.message);
-        println!("    {why}");
+        say!("  {}:{line}:{column} {}: {}", file.path, d.code, d.message);
+        say!("    {why}");
     }
     let made = if dry_run {
         "would correct"
     } else {
         "corrected"
     };
-    println!(
+    say!(
         "{made} {} finding(s) in {} file(s); {} more could be, and {} have no correction",
         p.applied.len(),
         p.files.len(),
