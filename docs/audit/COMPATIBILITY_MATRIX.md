@@ -2,7 +2,25 @@
 
 What automated tests confirm. An empty cell means that it was **not tested**, not that it fails.
 
+## How CSS is written
+
+What Ubis can do with each, and what a test confirms. All tests run against the published tools.
+
+| | Mistakes in the CSS | Classes without effect | Places in the source | Correct, rename |
+| --- | --- | --- | --- | --- |
+| CSS files; `<style>` and `style` in HTML, Vue, Svelte, Astro | Yes | Yes | Yes | Yes |
+| Tailwind 3 and 4 | In the CSS that is built | Yes, with that CSS | Yes, version 4 with a source map | Not utilities |
+| Bootstrap 5 | Yes | Yes | It is CSS | |
+| CSS Modules | Yes, and [missing names](../diagnostics.md#css-modules-ub5002) in scripts. Not `styles[name]`, destructuring or `$style` | No | Yes | Yes |
+| Sass, Less | In the CSS that is built | With that CSS | Yes, with a source map | The source has to be changed by hand |
+| PostCSS, Lightning CSS | In the CSS that is built | With that CSS | Yes, with a source map. Of Lightning CSS often only the rule | The source has to be changed by hand |
+| UnoCSS, Panda, vanilla-extract, StyleX, Emotion, styled-components | Not tested. Styles in scripts are not read; CSS that a build writes can be named | | | |
+
+"Yes" for CSS that a tool writes does not mean that Ubis understands the language of that tool.
+
 ## Frameworks
+
+These examples use [recipes](../language.md), and test that the result works in the framework.
 
 Versions are those in `examples/`, on 24 December 2026. Each runs in Chromium, Firefox and WebKit.
 

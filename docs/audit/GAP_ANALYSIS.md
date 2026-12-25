@@ -9,21 +9,19 @@ second lists what was missing or wrong at the [baseline](BASELINE.md).
 validation, `analyze`, `explain`, diagnostics with places, ignoring, SARIF, and the optimizer with its verifier never
 knew about recipes. Reading classes in markup and scripts did not either, and is a crate of its own now.
 
-**Made more general.** `check` asked for recipes, and now reads any project. The language server still answers only for
-`.ubis.css` and the markup that uses it. `explain` needs the stylesheets named, also when the page links them.
+**Made more general.** `check` asked for recipes, and now reads any project. So does the language server. `explain` finds the
+stylesheets of a page by itself.
 
-**Changes in structure.** Corrections: findings have a text that says what to do, but no edit that a program can apply.
-Source maps: no part reads them, so a finding in generated CSS names the generated file. Both can be added beside
-what exists. Nothing has to be rewritten.
+**Added beside it.** Corrections with edits that a program can apply, source maps as input, comparison with an earlier
+state, impact, renaming, `verify` and the MCP server. Nothing had to be rewritten.
 
 **Moved down.** A graph of recipes, unused tokens, and more syntax.
 
 **Moved up.** Corrections, comparison with an earlier state in CI, ordinary CSS in editors.
 
-**Left for later.** Inspecting a running browser, refactorings beyond renaming, MCP.
+**Left for later.** Inspecting a running browser, and refactorings beyond renaming.
 
-**Missing entirely.** `fix`, baselines, source maps as input, resolving custom properties and inheritance in `explain`,
-targets for browser compatibility.
+**Missing entirely.** Targets for browser compatibility: Ubis knows what no browser accepts, and not what an old one does not.
 
 **Risks of the change**: false findings in projects that never chose Ubis' rules; a correction that changes a page;
 promises about tools that nobody tested. See [risks](RISK_REGISTER.md).

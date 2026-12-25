@@ -32,6 +32,7 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 | [E3](#e3-a-first-release) | P1 | A first release | | BLOCKED |
 | [V1](#v1-comparison-and-corpus) | P1 | Comparison and corpus | | VERIFIED |
 | [V2](#v2-independent-review) | P1 | Independent review of everything above | all | NOT_STARTED |
+| [M1](#m1-what-ubis-says-it-is) | P1 | What Ubis says it is | V1 | VERIFIED |
 | [D2](#d2-impact-of-a-change) | P2 | Impact of a change | U1 | VERIFIED |
 | [S2](#s2-a-graph-of-what-uses-what) | P2 | A graph of what uses what | | NOT_STARTED |
 | [F1](#f1-a-cache-between-runs) | P2 | A cache between runs | | DEFERRED |
@@ -334,6 +335,17 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
   led to the grammars of C2.
 - **Remaining:** Browsers decide, and no person. Findings about classes, conflicts and repetition are not part of it, nor are
   whole projects built with other tools.
+
+## M1: What Ubis says it is
+
+- **Description:** The documents begin with a project as it is, and present recipes as an option.
+- **Accepted when:** the first example is the analysis of an existing project, and there is an answer to: how do I find,
+  correct, understand, integrate and prevent, and what do recipes add.
+- **Source:** `README.md`, `llms.txt`, [vision](../vision.md), [architecture](../architecture.md), [what the answers
+  mean](../confidence.md), [integration](../integration.md), [compatibility](COMPATIBILITY_MATRIX.md)
+- **Evidence:** The output in the README comes from the program, on a small project. All links between documents were
+  checked.
+- **Remaining:** Nobody else has read them.
 
 ## V2: Independent review
 

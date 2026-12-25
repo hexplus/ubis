@@ -2,9 +2,10 @@
 
 For agents and people who change this repository. To *use* Ubis in a project, read [llms.txt](llms.txt).
 
-Ubis is a CSS compiler and analyzer. It compiles components with variants, written in `.ubis.css` files, to ordinary
-CSS; checks the markup that uses them; and explains, analyzes and optimizes any CSS. [README.md](README.md) shows
-what it does, and [docs/status.md](docs/status.md) what is tested and what is missing.
+Ubis analyzes, explains, corrects and verifies CSS in any project, without configuration. As an option, it compiles
+components with variants, written in `.ubis.css` files, to ordinary CSS. [README.md](README.md) shows what it does,
+[docs/vision.md](docs/vision.md) what it is meant to be, [docs/architecture.md](docs/architecture.md) how it is built, and
+[docs/status.md](docs/status.md) what is tested and what is missing.
 
 ## Layout
 

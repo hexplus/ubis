@@ -2,7 +2,7 @@
   "name": "vite-plugin-ubis",
   "version": "0.1.0",
   "private": true,
-  "description": "Compiles .ubis.css files in Vite's dev server and builds",
+  "description": "Compiles the recipes of Ubis, .ubis.css files, in Vite's dev server and builds",
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/hexplus/ubis.git", "directory": "packages/vite" },
   "homepage": "https://github.com/hexplus/ubis#readme",

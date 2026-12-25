@@ -74,6 +74,8 @@ Windows (Node 26). The VS Code extension is tested on Linux only.
 - Editors other than VS Code have not been tried. Recipes cannot be renamed.
 - Nothing is cached between runs; 20,000 files take about 4 seconds. See [measurements](benchmarks.md).
 - Tokens that nothing uses are kept.
+- Ubis reports what no browser accepts. What an older browser does not know, it does not say.
+- Classes of CSS Modules are not checked for having no effect, nor for being unused.
 - What browsers discard has been [evaluated](evaluation.md) on published CSS. Which of the other findings people want is not
   known.
 - Nothing is published: no npm packages, no extension, no release.
