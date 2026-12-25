@@ -1,6 +1,6 @@
-# UBIS
+<h1 align="center">UBIS</h1>
 
-**The semantic analysis engine for CSS.**
+<p align="center"><strong>The semantic analysis engine for CSS.</strong></p>
 
 ## Make CSS predictable
 
