@@ -29,16 +29,16 @@ five copies of that; three runs each.
 | Project | Files | CSS files read | Files with markup or scripts read | Time |
 | --- | --- | --- | --- | --- |
 | AdminLTE | 619 | 20 | 289 | 0.45 s |
-| Excalidraw | 1,482 | 3 | 856 | 0.12 s |
-| SB Admin 2 | 1,878 | 9 | 38 | 0.14 s |
-| Starlight | 1,149 | 13 | 419 | 0.09 s |
+| Excalidraw | 1,482 | 3 | 856 | 0.10 s |
+| SB Admin 2 | 1,878 | 9 | 38 | 0.18 s |
+| Starlight | 1,149 | 13 | 419 | 0.08 s |
 | VitePress | 706 | 12 | 270 | 0.08 s |
 | Taxonomy | 188 | 3 | 131 | 0.04 s |
 | Documentation of Bluesky | 205 | 12 | 19 | 0.04 s |
 | RealWorld for Svelte | 62 | 1 | 43 | 0.04 s |
 | HTML5 Boilerplate | 80 | 1 | 16 | 0.03 s |
-| Five projects | 4,143 | 51 | 1,962 | 0.7 s |
-| The same, five times | 20,715 | 255 | 9,810 | 3.7 s |
+| Five projects | 4,143 | 51 | 1,962 | 0.8 s |
+| The same, five times | 20,715 | 255 | 9,810 | 3.8 s |
 
 The first run after files were written takes longer, as Windows looks at each: 1.5 s instead of 0.8 s for the five
 projects. Nothing is cached between runs; [ADR 10](adr/0010-no-cache.md) says why.

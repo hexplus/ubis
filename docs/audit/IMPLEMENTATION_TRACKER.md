@@ -31,14 +31,14 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 | [E1](#e1-sarif) | P1 | SARIF | | VERIFIED |
 | [E3](#e3-a-first-release) | P1 | A first release | | BLOCKED |
 | [V1](#v1-comparison-and-corpus) | P1 | Comparison and corpus | | VERIFIED |
-| [V2](#v2-independent-review) | P1 | Independent review of everything above | all | NOT_STARTED |
+| [V2](#v2-independent-review) | P1 | Independent review of everything above | all | IN_PROGRESS |
 | [M1](#m1-what-ubis-says-it-is) | P1 | What Ubis says it is | V1 | VERIFIED |
 | [D2](#d2-impact-of-a-change) | P2 | Impact of a change | U1 | VERIFIED |
-| [S2](#s2-a-graph-of-what-uses-what) | P2 | A graph of what uses what | | NOT_STARTED |
+| [S2](#s2-a-graph-of-what-uses-what) | P2 | A graph of what uses what | | DEFERRED |
 | [F1](#f1-a-cache-between-runs) | P2 | A cache between runs | | DEFERRED |
 | [E2](#e2-other-build-tools) | P2 | Build tools other than Vite | | VERIFIED |
 | [E4](#e4-mcp-server) | P2 | MCP server | D2 | VERIFIED |
-| [S3](#s3-unused-tokens-and-keyframes) | P3 | Unused tokens and keyframes in recipes | S2 | NOT_STARTED |
+| [S3](#s3-unused-tokens-and-keyframes) | P3 | Unused tokens and keyframes in recipes | S2 | DEFERRED |
 
 ## U1: Check any project
 
@@ -227,17 +227,19 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 
 - **Description:** Recipes, variants, slots, tokens, files and markup, and what connects them.
 - **Accepted when:** it is built from the maps that exist, and its size grows with the input and not its square.
-- **Source:** `crates/compiler/src/model.rs`, `names.rs`, `crates/analysis/src/ir.rs`
-- **Tests, evidence:** none yet.
-- **Remaining:** everything.
+- **Source:** `crates/project/src/index.rs`, `impact.rs`
+- **Evidence:** The questions that a graph was meant for are answered without one, from an index of names: what depends on a
+  class, a custom property, an animation, a rule, a file or a change ([D2](#d2-impact-of-a-change)), and where a name is
+  used ([D1](#d1-editors)).
+- **Remaining:** Recipes are not in the index. Deferred until somebody needs that, or the graph itself as output.
 
 ## S3: Unused tokens and keyframes
 
 - **Description:** Report them; leave them out with `prune` only if no script can use them.
 - **Accepted when:** random projects look the same with and without `prune`.
 - **Source:** `crates/compiler/src/`
-- **Tests, evidence:** none yet.
-- **Remaining:** everything.
+- **Tests, evidence:** none.
+- **Remaining:** everything. Deferred: it is about recipes only, and what any CSS needs comes first.
 
 ## F1: A cache between runs
 
@@ -355,16 +357,17 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 - **Tests, evidence:** none yet.
 - **Remaining:** everything.
 
-## Checks after C1 to C4
+## Checks
 
 | Check | Result |
 | --- | --- |
-| `cargo test --workspace` | 194 passed |
+| `cargo test --workspace` | 265 passed |
 | `cargo fmt`, `cargo clippy` with warnings as errors | clean |
 | `cargo check --workspace --all-targets` with Rust 1.88 | passes |
-| `npm test` in `tests/browser` | 165 passed |
-| `explain`, `states`, `values` and `components` tests with one more seed (11) | passed |
+| `npm test` in `tests/browser` | 234 passed |
+| `validity` and `selectors` tests with four more seeds, `conditions` with thirteen | passed |
+| Fuzz test with 4,000 inputs and another seed | passed |
 | `npm test` in `editors/vscode` | passed |
-| `tools/build-playground.mjs` | builds; its 25 tests pass |
+| `tools/build-playground.mjs` | builds; its tests pass |
 
 Not run: Linux and macOS, because CI has not seen these changes; and a check for known vulnerabilities.
