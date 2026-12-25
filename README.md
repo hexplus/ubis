@@ -1,4 +1,6 @@
-# Ubis
+# UBIS
+
+**The semantic analysis engine for CSS.**
 
 **Make CSS predictable.** Ubis finds, explains, corrects and prevents problems in CSS.
 Any CSS. Any framework. Any project.
