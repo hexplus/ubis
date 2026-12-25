@@ -13,7 +13,7 @@ use ubis_analysis::effects::{Effects, Shadow};
 use ubis_analysis::imports::{Linked, link};
 use ubis_analysis::ir::{Ir, build_each};
 use ubis_analysis::suppress::apply;
-use ubis_analysis::{Diagnostic, Severity, Source, support, validity};
+use ubis_analysis::{Diagnostic, Label, Severity, Source, support, validity};
 use ubis_cascade::precedence::Criterion;
 use ubis_compiler::compile;
 use ubis_markup::{Class, classes, embedded, scan, script};
@@ -179,6 +179,14 @@ pub(crate) fn check_with(mut found: Found, config: &Config, texts: &Texts) -> Re
     site.sources.extend(recipes);
     site.skipped = skipped;
     let sources = &site.sources;
+    // What is excluded is read all the same: others can use what it defines.
+    let excluded = config.excluded();
+    site.diagnostics.retain_mut(|d| {
+        let out = |l: &Label| excluded(&sources[l.source].path);
+        let n = d.places().filter(|l| out(l)).count();
+        site.ignored += n;
+        n == 0 || d.keep(&mut |l| !out(l))
+    });
     site.diagnostics.sort_by(|a, b| {
         let key = |d: &Diagnostic| (std::cmp::Reverse(d.severity), d.labels[0].span.start);
         let path = |d: &Diagnostic| &sources[d.labels[0].source].path;

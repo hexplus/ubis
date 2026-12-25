@@ -330,6 +330,7 @@ fn written(config: &Config) -> Option<PathBuf> {
 /// Any project, with or without recipes.
 fn check_site(a: &CheckArgs, config: Config) -> Result<bool> {
     let found = everything(&a.paths, &config)?;
+    let config = config.naming(&a.paths);
     let mut site = site::check(found, &config)?;
     if site.stylesheets + site.markup == 0 {
         return Err("found no CSS and no markup to check".into());

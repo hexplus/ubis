@@ -56,6 +56,20 @@ ubis check . dist/app.css
 styles that Ubis does not read, such as Tailwind or styled-components, and source maps that are missing. Where
 something has to be corrected first, such as a path in the configuration, it ends with 1.
 
+### Leaving out directories
+
+For old code, or code of others in the repository, list files or directories in `ubis.config.json`:
+
+```json
+{ "exclude": ["legacy", "src/print.css"] }
+```
+
+`check`, `fix` and [editors](editors.md) then report nothing in them. `check` counts what it left out as ignored. The files are
+still read, because others can use their classes and variables. So `impact` and `rename` look at them too, and `rename`
+changes them. A path that you name, as in `ubis check legacy`, is checked all the same.
+
+### CSS that a tool wrote
+
 If that CSS has a [source map](https://tc39.es/ecma426/), findings also name the place in the file that you wrote. Here,
 from `sass src/app.scss dist/app.css`:
 

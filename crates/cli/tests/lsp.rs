@@ -399,6 +399,27 @@ fn ordinary_css_without_a_configuration() {
 }
 
 #[test]
+fn settings_for_ordinary_css() {
+    let config =
+        r#"{ "browsers": ["firefox"], "exclude": ["old"], "severity": {"UB3003": "off"} }"#;
+    let css = ".a { width: stretch }\n.b { widht: 1px }";
+    let mut e = Editor::new(
+        "settings",
+        &[
+            ("ubis.config.json", config),
+            ("a.css", css),
+            ("old/a.css", css),
+        ],
+    );
+    e.open("old/a.css");
+    e.open("a.css");
+    e.until("a.css", &["UB0015", "UB0004"]);
+    // An answer comes after all that was found.
+    e.at("hover", "old/a.css", 0, 0);
+    e.until("old/a.css", &[]);
+}
+
+#[test]
 fn a_folder_that_is_no_project_is_not_read() {
     let mut e = Editor::new("loose", &[("a.css", "a { colr: red }"), ("b.css", "")]);
     // The tests run inside of a repository, which counts.

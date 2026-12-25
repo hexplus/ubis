@@ -2,6 +2,7 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use ubis_analysis::suppress::severity;
 use ubis_analysis::{Browsers, Severities};
+use ubis_compiler::clean;
 
 /// `ubis.config.json`. Data only: nothing in it is executed.
 #[derive(Clone, Debug, Default)]
@@ -22,6 +23,8 @@ pub struct Config {
     pub severity: Severities,
     /// What one of them does not have is reported.
     pub browsers: Browsers,
+    /// Files and directories in which nothing is reported. They are read.
+    pub exclude: Vec<PathBuf>,
 }
 
 impl Config {
@@ -36,7 +39,7 @@ impl Config {
 
     /// The same configuration, with its paths taken from `dir`.
     pub fn below(mut self, dir: &Path) -> Config {
-        let lists = [&mut self.input, &mut self.markup]
+        let lists = [&mut self.input, &mut self.markup, &mut self.exclude]
             .into_iter()
             .chain(&mut self.external_css);
         for p in lists.flatten() {
@@ -44,6 +47,27 @@ impl Config {
         }
         self.out_dir = Some(dir.join(self.out_dir.unwrap_or_else(|| "generated".into())));
         self
+    }
+
+    /// Who names a path wants it checked, also if it is in what is excluded.
+    pub fn naming(mut self, paths: &[PathBuf]) -> Config {
+        self.exclude.retain(|e| {
+            let e = whole(e);
+            !paths.iter().any(|p| whole(p).starts_with(&e))
+        });
+        self
+    }
+
+    /// Is nothing to be reported in this file?
+    pub(crate) fn excluded(&self) -> impl Fn(&str) -> bool + use<> {
+        let list: Vec<PathBuf> = self.exclude.iter().map(|p| whole(p)).collect();
+        let here = std::env::current_dir().unwrap_or_default();
+        move |path| {
+            !list.is_empty() && {
+                let path = clean(&here.join(path));
+                list.iter().any(|e| path.starts_with(e))
+            }
+        }
     }
 
     fn parse(text: &str) -> Result<Config, String> {
@@ -63,6 +87,7 @@ impl Config {
             match key.as_str() {
                 "input" => c.input = paths()?,
                 "markup" => c.markup = paths()?,
+                "exclude" => c.exclude = paths()?,
                 "externalCss" => c.external_css = Some(paths()?),
                 "outDir" => c.out_dir = Some(text()?.into()),
                 "namespace" => c.namespace = Some(text()?),
@@ -99,9 +124,35 @@ impl Config {
     }
 }
 
+/// From the root, and without `.` and `..`.
+fn whole(p: &Path) -> PathBuf {
+    clean(&std::env::current_dir().unwrap_or_default().join(p))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn excluding() {
+        let c = Config::parse(r#"{"exclude":["./vendor/","src/old.css"]}"#).unwrap();
+        let out = c.excluded();
+        for (path, want) in [
+            ("vendor/a.css", true),
+            ("./vendor/b/a.css", true),
+            ("src/../vendor/a.css", true),
+            ("vendors/a.css", false),
+            ("src/vendor/a.css", false),
+            ("src/old.css", true),
+            ("src/old.css.html", false),
+        ] {
+            assert_eq!(out(path), want, "{path}");
+        }
+        let named = |p: &str| c.clone().naming(&[p.into()]).exclude.len();
+        assert_eq!((named("."), named("src")), (2, 2));
+        assert_eq!((named("vendor"), named("vendor/b/a.css")), (1, 1));
+        assert!(!Config::default().excluded()(""));
+    }
 
     #[test]
     fn parsing() {
@@ -118,6 +169,7 @@ mod tests {
             r#"{"severity":["UB0004"]}"#,
             r#"{"browsers":["safari"]}"#,
             r#"{"browsers":"webkit"}"#,
+            r#"{"exclude":"vendor"}"#,
         ] {
             assert!(Config::parse(bad).is_err(), "{bad}");
         }

@@ -82,7 +82,7 @@ pub fn examine(settings: &Path) -> Result<Vec<Point>, String> {
             c
         }
     };
-    let named = [&config.input, &config.markup]
+    let named = [&config.input, &config.markup, &config.exclude]
         .into_iter()
         .chain(&config.external_css);
     for p in named.flatten().filter(|p| !p.exists()) {

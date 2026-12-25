@@ -46,13 +46,13 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
   without configuration, and says what it did not read.
 - **Accepted when:** public projects can be checked as they are, and what is reported there is right.
 - **Source:** `crates/project/src/discover.rs`, `site.rs`, `crates/markup/src/embedded.rs`
-- **Tests:** `any_project_can_be_checked` and `a_project_with_recipes_is_checked_as_a_whole` in
-  `crates/cli/tests/cli.rs`; `crates/cli/tests/fuzz.rs`
+- **Tests:** `any_project_can_be_checked`, `findings_in_some_directories_are_left_out` and
+  `a_project_with_recipes_is_checked_as_a_whole` in `crates/cli/tests/cli.rs`; `settings_for_ordinary_css` in `lsp.rs`; `crates/cli/tests/fuzz.rs`
 - **Evidence:** Tried on nine public repositories: AdminLTE, SB Admin 2, HTML5 Boilerplate, Starlight, VitePress,
   Excalidraw, Taxonomy, RealWorld for Svelte and the documentation of Bluesky. Six warnings in all, each looked at by
   hand: an invalid `animation-timing-function`, two repeated declarations, and a class without effect in three places.
   All are real. Between 0.07 and 0.6 s for each.
-- **Remaining:** No way to leave out a directory except by naming the others. Sass and Less are not read.
+- **Remaining:** Sass and Less are not read. `exclude` takes paths, and no patterns.
 
 ## U2: Classes without effect
 
@@ -368,7 +368,7 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 
 | Check | Result |
 | --- | --- |
-| `cargo test --workspace` | 278 passed |
+| `cargo test --workspace` | 281 passed |
 | `cargo fmt`, `cargo clippy` with warnings as errors | clean |
 | `cargo check --workspace --all-targets` with Rust 1.88 | passes |
 | `npm test` in `tests/browser` | 246 passed |

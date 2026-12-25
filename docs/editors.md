@@ -21,6 +21,7 @@ with or without `ubis.config.json`, and reports the same as the command line. Bu
 - Notes, which `ubis check` only counts, are shown as hints.
 - If a folder is no project, that is, it has no `package.json` and no `ubis.config.json` and is not in a git
   repository, only open files are read.
+- For ordinary files, `severity`, `browsers` and `exclude` are taken from the `ubis.config.json` in the folder that is open.
 - References begin with the places that are certain. After them come strings that have the same word.
 - Renaming changes what is certain. If the editor can ask about single changes, as VS Code does, it asks about the
   others; if not, they stay. A message lists the places that need a look.

@@ -292,7 +292,7 @@ plugin and [editors](editors.md) use the same file. Options on the command line 
 { "input": ["styles"], "outDir": "generated", "markup": ["src"], "externalCss": [] }
 ```
 
-Only `input` is required, unless `--input` gives it. An unknown key is an error.
+No key is required. To compile, Ubis needs `input`, here or as `--input`. An unknown key is an error.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
@@ -301,6 +301,8 @@ Only `input` is required, unless `--input` gives it. An unknown key is an error.
 | `markup` | List of paths | Files or directories whose class strings `ubis check` reads |
 | `externalCss` | List of paths | All other stylesheets the markup uses; `[]` says there are none. See [diagnostics](diagnostics.md#markup-ub4001-to-ub4007) |
 | `strict` | Boolean | Warnings fail the command |
+| `exclude` | List of paths | Files or directories in which [nothing is reported](checking.md#leaving-out-directories) |
+| `browsers` | List of names | Report also [what one of these does not have](diagnostics.md#browsers-of-a-project-ub0015): `chromium`, `firefox`, `webkit` |
 | `severity` | Object | How serious a finding is, by its code. See [diagnostics](diagnostics.md#ignoring-findings) |
 | `namespace` | Name | Goes before the [class of every recipe](#using-a-recipe) |
 | `layer` | Name | The cascade layer for recipes |

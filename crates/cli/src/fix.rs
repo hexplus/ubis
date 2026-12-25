@@ -46,6 +46,7 @@ pub fn run(a: &FixArgs) -> Result<bool> {
     }
     let config = Config::load(Path::new(CONFIG))?;
     let found = everything(&a.paths, &config)?;
+    let config = config.naming(&a.paths);
     if found.css.len() + found.extended.len() + found.markup.len() == 0 {
         return Err("found no CSS and no markup to correct".into());
     }

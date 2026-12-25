@@ -1000,6 +1000,43 @@ fn run_with_space(d: &Dir, args: &[&str]) -> String {
 }
 
 #[test]
+fn findings_in_some_directories_are_left_out() {
+    let d = Dir::new("check-exclude");
+    d.write("ubis.config.json", r#"{"exclude":["legacy","a/old.html"]}"#);
+    let bad = ".v{colr:red}.p-4{padding:1rem}.p-8{padding:2rem}:root{--v:1px}";
+    d.write("legacy/a.css", bad);
+    d.write("src/a.css", "@import '../legacy/a.css';.x{widht:var(--v)}");
+    d.write("src/b.css", ".y{width:var(--v)}");
+    // The same finding in several places.
+    d.write("a/old.html", "<p class='p-4 p-8'>");
+    d.write("b/new.html", "<p class='p-4 p-8'>");
+    d.write("legacy/old.html", "<p class='p-4 p-8'>");
+    let check = |args: &str| -> (Vec<String>, u64) {
+        let out = d.ok(&format!("check {args} --format json"));
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        let mut found: Vec<String> = Vec::new();
+        for x in v["diagnostics"].as_array().unwrap() {
+            let file = x["locations"][0]["file"].as_str().unwrap();
+            found.push(format!("{} {file}", x["code"].as_str().unwrap()));
+        }
+        found.sort();
+        (found, v["ignored"].as_u64().unwrap())
+    };
+    // Its classes and variables are known all the same.
+    let (found, ignored) = check(".");
+    assert_eq!(found, ["UB0004 src/a.css", "UB5001 b/new.html"]);
+    assert!(ignored >= 3, "{ignored}");
+    // Whoever names it wants to know.
+    let named = check("legacy").0;
+    assert_eq!(named, ["UB0004 legacy/a.css", "UB5001 legacy/old.html"]);
+    let fix = d.ok("fix --dry-run --suggested --allow-dirty");
+    assert!(
+        fix.contains("src/a.css") && !fix.contains("+++ b/legacy"),
+        "{fix}"
+    );
+}
+
+#[test]
 fn any_project_can_be_checked() {
     let d = Dir::new("check-site");
     assert_eq!(d.code("check"), 2);

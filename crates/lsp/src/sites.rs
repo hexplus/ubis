@@ -94,10 +94,13 @@ impl Folder {
     pub fn check(&mut self, open: &Open) -> Result<Site, String> {
         let found = self.found(open)?;
         let config = Config::load(&self.dir.join(CONFIG)).unwrap_or_default();
+        let config = config.below(&self.dir);
         check(
             found,
             &Config {
                 severity: config.severity,
+                browsers: config.browsers,
+                exclude: config.exclude,
                 ..Config::default()
             },
         )
