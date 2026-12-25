@@ -135,15 +135,35 @@ fn file(dir: &Path, address: &str) -> Option<PathBuf> {
         Some(p) => PathBuf::from(p),
         // `C:/a` has a letter, and `https:` more.
         None if name.find(':').is_some_and(|i| i > 1) => return None,
-        None => dir.join(&name),
+        // Lightning CSS writes `/a/b.css` as `a/b.css`, if it is not told the
+        // directory of the project.
+        None => {
+            let (near, root) = (dir.join(&name), Path::new("/").join(&name));
+            if !near.is_file() && root.is_file() {
+                root
+            } else {
+                near
+            }
+        }
     };
     Some(short(clean(&path)))
 }
 
+/// From the current directory, if it is below that. Either can have been
+/// reached through a link, or by the short name that Windows gives it.
 fn short(path: PathBuf) -> PathBuf {
-    let here = std::env::current_dir().ok();
-    let below = here.and_then(|h| path.strip_prefix(h).ok().map(Path::to_path_buf));
-    below.unwrap_or(path)
+    let Ok(here) = std::env::current_dir() else {
+        return path;
+    };
+    let below = |p: &Path, h: &Path| p.strip_prefix(h).ok().map(Path::to_path_buf);
+    let real = || below(&path.canonicalize().ok()?, &here.canonicalize().ok()?);
+    // A relative one is from here already.
+    let found = if path.is_absolute() || path.has_root() || path.starts_with("..") {
+        below(&path, &here).or_else(real)
+    } else {
+        None
+    };
+    found.unwrap_or(path)
 }
 
 /// What webpack and Rspack write: `webpack://name/./src/a.css`, from the

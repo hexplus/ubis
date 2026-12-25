@@ -1413,6 +1413,53 @@ fn a_change_in_one_file_is_a_finding_in_another() {
     assert_eq!(found, ["UB5001 p.html"]);
 }
 
+/// Another name for a directory.
+fn link(from: &Path, to: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(to, from).unwrap();
+    // A symbolic link needs special rights there, and a junction does not.
+    #[cfg(windows)]
+    {
+        let made = Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .args([from, to])
+            .output()
+            .unwrap();
+        assert!(made.status.success(), "{made:?}");
+    }
+}
+
+#[test]
+fn sources_with_absolute_names() {
+    let d = Dir::new("source-names");
+    d.write("real/src/a.scss", ".a { widht: 1px }\n");
+    link(&d.0.join("link"), &d.0.join("real"));
+    let real = Dir(d.0.join("real"));
+    let slashes = |p: &Path| p.display().to_string().replace('\\', "/");
+    let (here, other) = (slashes(&real.0), slashes(&d.0.join("link")));
+    // Without `C:`, as `/` is the root of the same drive.
+    let bare = |p: &str| p[p.find('/').unwrap() + 1..].to_string();
+    for name in [
+        format!("file:///{}/src/a.scss", here.trim_start_matches('/')),
+        // The compiler ran in the same directory by another name.
+        format!("file:///{}/src/a.scss", other.trim_start_matches('/')),
+        format!("{other}/src/a.scss"),
+        // Lightning CSS leaves out the first `/`.
+        format!("{}/src/a.scss", bare(&here)),
+        format!("{}/src/a.scss", bare(&other)),
+    ] {
+        let map =
+            format!(r#"{{"version":3,"sources":["{name}"],"names":[],"mappings":"AAAA,KAAK"}}"#);
+        real.write("dist/a.css.map", &map);
+        real.write(
+            "dist/a.css",
+            ".a{widht:1px}\n/*# sourceMappingURL=a.css.map */",
+        );
+        let text = real.ok("check dist/a.css");
+        assert!(text.contains("from src/a.scss:1"), "{name}\n{text}");
+    }
+}
+
 #[test]
 fn findings_in_generated_css_name_the_source() {
     let d = Dir::new("source-maps");

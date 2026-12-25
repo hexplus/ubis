@@ -197,7 +197,7 @@ warning[UB0015] (possible): Firefox 162 does not accept `width: stretch`
 version of each, which the message names. **Older versions are not known**, and neither are other browsers.
 
 The WebKit that was asked is the one of Playwright on Windows, which is not Safari: it says that it has no
-`overscroll-behavior`, for example. So Ubis also looks at the
+`overscroll-behavior`, for example. The one for Linux has things that no Safari has yet. So Ubis also looks at the
 [data of MDN](https://github.com/mdn/browser-compat-data), and is silent if that says that the browser has it. For
 WebKit it is also silent if MDN says nothing.
 

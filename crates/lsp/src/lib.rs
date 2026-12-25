@@ -172,7 +172,10 @@ impl Server {
         if method.is_empty() {
             return; // an answer to us
         }
-        if self.stale && self.last_took < QUICK && p["textDocument"].is_object() {
+        if self.stale
+            && p["textDocument"].is_object()
+            && (self.last_took < QUICK || self.first_time(p))
+        {
             self.refresh();
         }
         // A bug in one answer must not take the others along.
@@ -217,13 +220,16 @@ impl Server {
             }
             "textDocument/didOpen" => {
                 let Some(path) = path(address) else { return };
-                let document = Document {
+                let mut document = Document {
                     uri: address.into(),
                     text: doc["text"].as_str().unwrap_or("").into(),
                     project: None,
                     path,
                 };
-                self.documents.insert(key(&document.path), document);
+                let k = key(&document.path);
+                // Questions can come before the next check.
+                document.project = owner(&self.projects, &k, &document);
+                self.documents.insert(k, document);
                 self.touch();
             }
             "textDocument/didChange" => {
@@ -285,6 +291,13 @@ impl Server {
         self.projects.iter_mut().for_each(|p| p.dirty = true);
         self.folders.iter_mut().for_each(Folder::changed);
         self.stale = true;
+    }
+
+    /// Is this about a project of which nothing is known yet? It is compiled
+    /// when one of its files is open.
+    fn first_time(&self, p: &Value) -> bool {
+        let project = self.document(p).and_then(|d| self.projects.get(d.project?));
+        project.is_some_and(|p| p.compiled.is_none() && p.problem.is_none())
     }
 
     /// `None` if there is no such method.

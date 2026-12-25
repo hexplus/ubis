@@ -368,7 +368,7 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 
 | Check | Result |
 | --- | --- |
-| `cargo test --workspace` | 281 passed |
+| `cargo test --workspace` | 282 passed |
 | `cargo fmt`, `cargo clippy` with warnings as errors | clean |
 | `cargo check --workspace --all-targets` with Rust 1.88 | passes |
 | `npm test` in `tests/browser` | 246 passed |

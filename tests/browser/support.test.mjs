@@ -2,7 +2,10 @@
 // Where Ubis says nothing about a word alone, the browser has to take it. That
 // has exceptions: Ubis is silent where MDN contradicts what the browser says,
 // which is often so for the WebKit of Playwright, as it is not all of Safari.
+// The one for Linux also has what no Safari has yet, such as
+// `font-variant-emoji`. There, that is no mistake if MDN says so.
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -41,6 +44,16 @@ test("there is something to compare", () => {
   assert(said.size > 1000, String(said.size));
 });
 
+const { css, browsers } = createRequire(import.meta.url)("@mdn/browser-compat-data");
+const released = (v) => ["current", "retired"].includes(browsers.safari.releases[v]?.status);
+const unknownToSafari = (feature) => feature?.__compat && ![feature.__compat.support.safari].flat().some((s) => released(s.version_added) && !s.flags);
+const notInSafari = (text) => {
+  const [name, value] = text.split(": ");
+  if (!value) return unknownToSafari(css.selectors[text.replace(/^:+|\(.*/g, "")]);
+  const property = css.properties[name];
+  return unknownToSafari(property) || value.split(" ").some((w) => unknownToSafari(property?.[w]));
+};
+
 const shown = { chromium: "Chromium", firefox: "Firefox", webkit: "WebKit" };
 for (const [name, engine] of Object.entries(engines))
   test(`what ${name} does not have (seed ${seed})`, async () => {
@@ -50,7 +63,8 @@ for (const [name, engine] of Object.entries(engines))
     await browser.close();
     const all = [...declarations, ...selectors];
     const reported = (i) => (said.get(i + 1) ?? "").includes(shown[name]);
-    assert.deepEqual(all.filter((_, i) => taken[i] && reported(i)), [], "reported, although the browser has it");
+    const ahead = (text) => name === "webkit" && process.platform === "linux" && notInSafari(text);
+    assert.deepEqual(all.filter((text, i) => taken[i] && reported(i) && !ahead(text)), [], "reported, although the browser has it");
     // One word alone, which some browser takes.
     const single = (i) => i < declarations.length && !/[ (]/.test(all[i].split(": ")[1]) && !wrong.has(i + 1);
     const refused = all.filter((_, i) => single(i) && !taken[i]);
