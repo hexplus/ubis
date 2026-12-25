@@ -2,16 +2,17 @@
 
 use crate::imports::{Import, Linked};
 use crate::matching::{doubts, valid};
+use crate::page::Page;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use ubis_cascade::Tri;
 use ubis_cascade::condition::{Condition, compatible};
 use ubis_cascade::precedence::{Criterion, Layer, Precedence, Proximity, compare};
 use ubis_cascade::selector::{Complex, Exclusive, Simple, Witness, intersect_given};
-use ubis_syntax::selector::{parse_list, parse_scoped, scope_prelude};
+use ubis_syntax::selector::{SCOPE_ROOT, parse_list, parse_scoped, scope_prelude, scope_root};
 use ubis_syntax::{
-    Environment, Item, Sheet, Span, evaluate, evaluate_container, evaluate_supports, normalize,
-    parse_condition,
+    AtRule, Environment, Item, Sheet, Span, evaluate, evaluate_container, evaluate_supports,
+    normalize, parse, parse_condition,
 };
 
 #[derive(Clone, Debug)]
@@ -37,6 +38,8 @@ pub struct Rule {
     pub block: u32,
     /// The file has a default `@namespace`: elements of others do not match.
     pub namespace: Option<Namespace>,
+    /// Not a rule, but the `style` attribute of this element of a page.
+    pub element: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,6 +76,9 @@ pub struct VarRef {
 /// Names that a layer cannot have.
 const WIDE: [&str; 5] = ["inherit", "initial", "unset", "revert", "default"];
 
+/// How the reasons end for an `@import` that browsers do not follow.
+pub const IGNORED: &str = "is ignored by browsers";
+
 /// The reason given for every `@import` that browsers follow.
 pub const NOT_LOADED: &str = "@import target is not loaded";
 
@@ -93,8 +99,19 @@ pub struct Ir {
     pub known: Vec<(String, bool)>,
     /// It is said to know all others.
     pub modern: bool,
+    /// All that is said about where the page is shown.
+    pub given: Option<Environment>,
     /// Some custom properties have a syntax, and do not take every value.
     pub registered: bool,
+    /// Elements of a page with a `style` attribute that cannot be read.
+    pub unclear: Vec<usize>,
+    /// Each layer where it is named: its path, and what is around that.
+    pub layers: Vec<(String, String)>,
+    /// The path of the layer of each rule.
+    pub layer_of: Vec<Option<String>>,
+    /// How many declarations and mentions of layers come before each of
+    /// `unmodeled`.
+    pub before: Vec<(usize, usize)>,
 }
 
 /// `sheets` are taken in order, as if concatenated.
@@ -110,13 +127,31 @@ pub fn build_for(sheets: &[(&str, &Sheet)], given: &Environment) -> Ir {
 
 /// Like [`build_for`], with what the stylesheets import in its place.
 pub fn build_linked(linked: &Linked, given: &Environment) -> Ir {
-    let sheets: Vec<_> = linked
-        .sources
-        .iter()
-        .zip(&linked.sheets)
-        .map(|(s, t)| (s.text.as_str(), t))
-        .collect();
-    build_in(&sheets, &linked.roots, &linked.links, Some(given))
+    build_files(linked, Some(given))
+}
+
+/// Like [`build`], with what the stylesheets import in its place.
+pub fn build_imported(linked: &Linked) -> Ir {
+    build_files(linked, None)
+}
+
+/// Like [`build_imported`], for each stylesheet of a page as if it were the
+/// only one. In what order a page loads them is often not known, and then the
+/// order of their layers is not either.
+pub fn build_each(linked: &Linked) -> Vec<Ir> {
+    let sheets = pairs(linked);
+    let hints = Hints::new(&sheets);
+    let one = |r: &usize| build_with(&sheets, &[*r], &linked.links, None, hints);
+    linked.roots.iter().map(one).collect()
+}
+
+fn pairs(linked: &Linked) -> Vec<(&str, &Sheet)> {
+    let texts = linked.sources.iter().map(|s| s.text.as_str());
+    texts.zip(&linked.sheets).collect()
+}
+
+fn build_files(linked: &Linked, given: Option<&Environment>) -> Ir {
+    build_in(&pairs(linked), &linked.roots, &linked.links, given)
 }
 
 fn all(sheets: &[(&str, &Sheet)]) -> Vec<usize> {
@@ -127,13 +162,41 @@ fn all(sheets: &[(&str, &Sheet)]) -> Vec<usize> {
 /// bytes, counting some for every import.
 const MAX_REPEATED: usize = 1 << 19;
 
+/// What a glance at all stylesheets says.
+#[derive(Clone, Copy)]
+struct Hints {
+    registered: bool,
+    horizontal: bool,
+}
+
+impl Hints {
+    fn new(sheets: &[(&str, &Sheet)]) -> Hints {
+        let has = |what| sheets.iter().any(|s| s.0.contains(what));
+        Hints {
+            // The value of a registered property can be written in more ways.
+            registered: has("@property"),
+            // Vertical text needs this, which no browser sets by itself.
+            horizontal: !has("writing-mode"),
+        }
+    }
+}
+
 fn build_in(
     sheets: &[(&str, &Sheet)],
     roots: &[usize],
     links: &BTreeMap<(usize, usize), usize>,
     given: Option<&Environment>,
 ) -> Ir {
-    let registered = sheets.iter().any(|s| s.0.contains("@property"));
+    build_with(sheets, roots, links, given, Hints::new(sheets))
+}
+
+fn build_with(
+    sheets: &[(&str, &Sheet)],
+    roots: &[usize],
+    links: &BTreeMap<(usize, usize), usize>,
+    given: Option<&Environment>,
+    hints: Hints,
+) -> Ir {
     let mut known = Vec::new();
     for (selector, on) in given.iter().flat_map(|g| g.selectors()) {
         let mut parts = Vec::new();
@@ -149,10 +212,8 @@ fn build_in(
         given,
         sheets,
         links,
-        // The value of a registered property can be written in more ways.
-        registered,
-        // Vertical text needs this, which no browser sets by itself.
-        horizontal: !sheets.iter().any(|s| s.0.contains("writing-mode")),
+        registered: hints.registered,
+        horizontal: hints.horizontal,
         source: 0,
         src: "",
         ir: Ir::default(),
@@ -181,6 +242,7 @@ fn build_in(
             scopes: Vec::new(),
             block: b.blocks,
             top: true,
+            bare: false,
         };
         b.late = false;
         b.began = Tri::No;
@@ -191,8 +253,9 @@ fn build_in(
     }
     let mut ir = b.finish();
     ir.known = known;
-    ir.registered = registered;
+    ir.registered = hints.registered;
     ir.modern = given.is_some_and(Environment::modern);
+    ir.given = given.cloned();
     ir
 }
 
@@ -206,6 +269,52 @@ struct Ctx {
     block: u32,
     /// Not in any rule of its file.
     top: bool,
+    /// Directly in `@scope`, where all browsers take declarations.
+    bare: bool,
+}
+
+/// `@media` and the like in `@scope`, with declarations or a `;` directly in
+/// it. Chromium skips them, and the rule after them.
+fn uneven(r: &AtRule, sheet: &Sheet, ctx: &Ctx) -> bool {
+    !ctx.scopes.is_empty() && ctx.parent.is_none() && r.name != "scope" && loose(r, sheet)
+}
+
+fn loose(r: &AtRule, sheet: &Sheet) -> bool {
+    use ubis_syntax::Kind;
+    let Some(body) = r.body else { return false };
+    let from = sheet.tokens.partition_point(|t| t.span.start < body.start);
+    let inside = sheet.tokens[from..].iter();
+    let mut depth = 0usize;
+    let semicolon = inside.take_while(|t| t.span.start < body.end).any(|t| {
+        match t.kind {
+            Kind::Open(_) | Kind::Function(_) => depth += 1,
+            Kind::Close(_) => depth = depth.saturating_sub(1),
+            // Those at the end of `@layer a;` are not known apart.
+            Kind::Semicolon => return depth == 0,
+            _ => {}
+        }
+        false
+    });
+    let rule = |i: &Item| matches!(i, Item::Style(_) | Item::At(_));
+    semicolon || !r.items.iter().all(rule)
+}
+
+/// Is there one of these in a stylesheet? Then browsers read it differently.
+pub fn differs(items: &[Item], sheet: &Sheet, scoped: bool) -> bool {
+    items.iter().any(|i| match i {
+        Item::Style(r) => differs(&r.items, sheet, false),
+        Item::At(r) if r.name == "scope" => {
+            r.items.iter().any(|i| matches!(i, Item::Invalid(_))) || differs(&r.items, sheet, true)
+        }
+        Item::At(r) => {
+            let group = matches!(
+                r.name.as_str(),
+                "media" | "supports" | "container" | "layer" | "starting-style"
+            );
+            group && (scoped && loose(r, sheet) || differs(&r.items, sheet, scoped))
+        }
+        _ => false,
+    })
 }
 
 impl Ctx {
@@ -305,24 +414,28 @@ impl Builder<'_> {
         for item in items {
             match item {
                 Item::Declaration(d) => {
-                    let Some((rule, _)) = &ctx.parent else {
-                        self.doubt = true;
-                        self.skip(d.span, "declaration outside a style rule");
-                        continue;
+                    let rule = match &ctx.parent {
+                        Some((rule, _)) => *rule,
+                        None if ctx.scopes.is_empty() => {
+                            self.doubt = true;
+                            self.skip(d.span, "declaration outside a style rule");
+                            continue;
+                        }
+                        None => self.scope_rule(d.span, ctx),
                     };
                     // Declarations inside a nested group rule belong to a
                     // copy of the parent rule with extra conditions.
-                    let rule = if self.ir.rules[*rule].block == ctx.block
-                        || self.ir.rules[*rule].conditions == ctx.conditions
+                    let rule = if self.ir.rules[rule].block == ctx.block
+                        || self.ir.rules[rule].conditions == ctx.conditions
                     {
-                        *rule
+                        rule
                     } else {
                         let r = Rule {
                             conditions: ctx.conditions.clone(),
                             holds: ctx.holds,
                             scopes: ctx.scopes.clone(),
                             block: ctx.block,
-                            ..self.ir.rules[*rule].clone()
+                            ..self.ir.rules[rule].clone()
                         };
                         match self.ir.rules.last() {
                             Some(l) if l.block == r.block && l.text == r.text => {
@@ -382,6 +495,7 @@ impl Builder<'_> {
                         scopes: ctx.scopes.clone(),
                         block: ctx.block,
                         namespace: self.namespace,
+                        element: None,
                     };
                     let selectors = rule.selectors.clone();
                     let i = self.push_rule(rule, ctx.layer);
@@ -422,8 +536,12 @@ impl Builder<'_> {
                     let mut inner = Ctx {
                         block: self.blocks,
                         top: false,
+                        bare: false,
                         ..ctx.clone()
                     };
+                    if uneven(r, sheet, ctx) {
+                        inner.holds = inner.holds.and(Tri::Unknown);
+                    }
                     match (r.name.as_str(), r.body.is_some()) {
                         ("media" | "supports" | "container", true) => {
                             inner.conditions.push(parse_condition(&r.name, prelude));
@@ -444,13 +562,13 @@ impl Builder<'_> {
                             // Names count only where the conditions hold.
                             if ctx.holds != Tri::No {
                                 let name = normalize(prelude);
-                                inner.layer = Some(self.layer(&name, ctx.layer, ctx.open()));
+                                inner.layer = Some(self.layer(&name, ctx.layer, ctx.open(), ctx));
                             }
                             self.items(&r.items, &inner, sheet);
                         }
                         ("layer", false) => {
                             for name in prelude.split(',').filter(|_| ctx.holds != Tri::No) {
-                                self.layer(&normalize(name), ctx.layer, ctx.open());
+                                self.layer(&normalize(name), ctx.layer, ctx.open(), ctx);
                             }
                         }
                         ("scope", true) => {
@@ -479,6 +597,7 @@ impl Builder<'_> {
                                 text: format!("@scope {}", normalize(prelude)),
                                 terms: None,
                             });
+                            inner.bare = true;
                             self.skip(r.name_span, "@scope limits and proximity");
                             self.items(&r.items, &inner, sheet);
                         }
@@ -557,7 +676,8 @@ impl Builder<'_> {
             && named != Tri::No
         {
             let open = named != Tri::Yes || ctx.open();
-            inner.layer = Some(self.layer(name, ctx.layer, open));
+            let layer = self.layer(name, ctx.layer, open, &inner);
+            inner.layer = Some(layer);
         }
         if circle {
             return;
@@ -584,6 +704,32 @@ impl Builder<'_> {
         self.stack.pop();
     }
 
+    /// The rule for declarations directly in `@scope`, which are for its root.
+    fn scope_rule(&mut self, span: Span, ctx: &Ctx) -> usize {
+        match self.ir.rules.last() {
+            Some(l) if l.block == ctx.block && l.text == SCOPE_ROOT => {
+                return self.ir.rules.len() - 1;
+            }
+            _ => {}
+        }
+        let rule = Rule {
+            source: self.source,
+            text: SCOPE_ROOT.into(),
+            span,
+            // In `@media` and the like, Chromium skips them.
+            selectors: ctx.bare.then(|| vec![scope_root()]),
+            invalid: false,
+            conditions: ctx.conditions.clone(),
+            holds: ctx.holds,
+            layer: Layer::Unlayered,
+            scopes: ctx.scopes.clone(),
+            block: ctx.block,
+            namespace: self.namespace,
+            element: None,
+        };
+        self.push_rule(rule, ctx.layer)
+    }
+
     fn push_rule(&mut self, rule: Rule, layer: Option<usize>) -> usize {
         self.ir.rules.push(rule);
         self.rule_layers.push(layer);
@@ -591,6 +737,8 @@ impl Builder<'_> {
     }
 
     fn skip(&mut self, span: Span, reason: &str) {
+        let before = (self.ir.decls.len(), self.ir.layers.len());
+        self.ir.before.push(before);
         self.ir.unmodeled.push(Unmodeled {
             source: self.source,
             span,
@@ -599,7 +747,7 @@ impl Builder<'_> {
     }
 
     /// Register a possibly dotted layer name; returns the innermost layer.
-    fn layer(&mut self, name: &str, parent: Option<usize>, conditional: bool) -> usize {
+    fn layer(&mut self, name: &str, parent: Option<usize>, conditional: bool, ctx: &Ctx) -> usize {
         let mut at = parent;
         for part in name.split('.') {
             let part = part.trim();
@@ -619,7 +767,29 @@ impl Builder<'_> {
                 self.layers.len() - 1
             }));
         }
-        at.unwrap_or(0)
+        let at = at.unwrap_or(0);
+        let conditions = ctx.conditions.iter().map(|c| c.text.as_str());
+        let rule = ctx
+            .parent
+            .iter()
+            .map(|(r, _)| self.ir.rules[*r].text.as_str());
+        let around: Vec<&str> = conditions.chain(rule).collect();
+        let mention = (self.path(at), around.join(" "));
+        self.ir.layers.push(mention);
+        at
+    }
+
+    /// Layers without a name are told apart by their number.
+    fn path(&self, layer: usize) -> String {
+        let node = &self.layers[layer];
+        let name = match node.name.is_empty() {
+            true => format!("<{layer}>"),
+            false => node.name.clone(),
+        };
+        match node.parent {
+            Some(p) => format!("{}.{name}", self.path(p)),
+            None => name,
+        }
     }
 
     fn finish(mut self) -> Ir {
@@ -653,6 +823,8 @@ impl Builder<'_> {
                 };
             }
         }
+        let paths = self.rule_layers.iter().map(|l| l.map(|l| self.path(l)));
+        self.ir.layer_of = paths.collect();
         self.ir
     }
 }
@@ -704,6 +876,66 @@ pub struct Competition {
 impl Ir {
     pub fn rule_of(&self, d: &Decl) -> &Rule {
         &self.rules[d.rule]
+    }
+
+    /// Adds what is in the `style` attributes of a page.
+    pub fn attach(&mut self, page: &Page) {
+        for (n, node) in page.nodes.iter().enumerate() {
+            let e = &node.element;
+            let Some((name, value)) = e.attrs.iter().find(|a| a.0.eq_ignore_ascii_case("style"))
+            else {
+                continue;
+            };
+            let text = format!("*{{{value}}}");
+            let sheet = parse(&text);
+            let inside = match &sheet.items[..] {
+                [Item::Style(r)] if !value.contains(['{', '}']) => &r.items[..],
+                _ => &[],
+            };
+            // Browsers skip what they cannot read.
+            let plain = |i: &Item| matches!(i, Item::Declaration(_) | Item::Invalid(_));
+            let closed = sheet.unclosed.is_empty() && !value.contains(['{', '}']);
+            if e.unclear.contains(name) || !closed || !inside.iter().all(plain) {
+                self.unclear.push(n);
+                continue;
+            }
+            let rule = self.rules.len();
+            self.rules.push(Rule {
+                source: usize::MAX,
+                text: "style attribute".into(),
+                span: Span::default(),
+                selectors: Some(vec![Complex::simple(vec![Simple::Universal])]),
+                invalid: false,
+                conditions: Vec::new(),
+                holds: Tri::Yes,
+                layer: Layer::Attached,
+                scopes: Vec::new(),
+                block: u32::MAX,
+                namespace: None,
+                element: Some(n),
+            });
+            for item in inside {
+                let Item::Declaration(d) = item else { continue };
+                self.decls.push(Decl {
+                    rule,
+                    name: d.name.clone(),
+                    value: normalize(d.value.of(&text)),
+                    important: d.important,
+                    span: Span::default(),
+                    order: self.decls.len() as u32,
+                    vars: var_refs(&sheet.tokens[d.value_tokens.clone()]),
+                });
+                if d.name.ends_with("writing-mode") {
+                    // Then the sides of a container may be others.
+                    let sides = |r: &&mut Rule| {
+                        let mut c = r.conditions.iter();
+                        c.any(|c| c.text.contains("inline-size") || c.text.contains("block-size"))
+                    };
+                    let asking = self.rules.iter_mut().filter(sides);
+                    asking.for_each(|r| r.holds = Tri::Unknown);
+                }
+            }
+        }
     }
 
     pub fn precedence(&self, d: &Decl, selector: &Complex) -> Precedence {
@@ -880,6 +1112,7 @@ mod tests {
                 Layer::Unlayered => "-".to_string(),
                 Layer::Ranked(n) => n.to_string(),
                 Layer::Unordered(_) => "?".to_string(),
+                Layer::Attached => "!".to_string(),
             };
             format!("{} {layer} {}", d.value, r.holds.as_str())
         };

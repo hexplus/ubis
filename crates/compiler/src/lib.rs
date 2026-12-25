@@ -17,22 +17,25 @@ mod prune;
 mod split;
 mod types;
 mod urls;
-mod values;
+#[cfg(test)]
+mod values_tests;
 
 pub use imports::{load as load_imports, target as import_target};
-pub use markup::{SUFFIXES as MARKUP, Stylesheets, check as check_markup};
+pub use markup::{Stylesheets, check as check_markup};
 pub use model::{At, Axis, Model, Recipe, Slot, Token, Variant};
-pub use names::{Names, qualified};
+pub use names::{Names, escape, qualified};
 pub use parse::DIRECTIVES;
 pub use prune::{Kept, Prune, Pruned};
 pub use split::check as check_split;
 pub use types::{KINDS as TOKEN_TYPES, kinds as token_types};
 pub use ubis_analysis::{Diagnostic, Severity, Source};
+pub use ubis_markup::SUFFIXES as MARKUP;
 pub use urls::{clean, relative};
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use ubis_analysis::ir::Ir;
+use ubis_analysis::{Severities, suppress};
 use ubis_syntax::Span;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -54,6 +57,8 @@ pub struct Options {
     /// Put recipes that do not depend on each other's order into separate
     /// files. Needs a layer, so that their order against other CSS is fixed.
     pub split: bool,
+    /// What the project says about findings, by code.
+    pub severity: Severities,
 }
 
 /// Where an emitted declaration came from.
@@ -94,6 +99,8 @@ pub struct Compilation {
     pub model: Model,
     pub names: Names,
     pub diagnostics: Vec<Diagnostic>,
+    /// How many findings comments leave out.
+    pub ignored: usize,
     /// `None` when there are errors.
     pub artifacts: Option<Artifacts>,
     /// All of the CSS in one piece, whatever is left out or split.
@@ -102,6 +109,9 @@ pub struct Compilation {
     pub ir: Ir,
     /// Keyed by the offset of the declaration in `css`.
     pub origins: HashMap<usize, Origin>,
+    /// Where in `css` the declarations are that [`Options::flat_slots`] does
+    /// without. Those left are the same ones in the same order.
+    pub extra: HashSet<usize>,
     /// With [`Options::prune`].
     pub pruned: Option<Pruned>,
     /// With [`Options::split`]: for each recipe the one its file is named
@@ -120,10 +130,12 @@ pub fn compile(sources: &[Source], options: &Options) -> Compilation {
         names: Names::new(&model, options),
         model,
         diagnostics: Vec::new(),
+        ignored: 0,
         artifacts: None,
         css: String::new(),
         ir: Ir::default(),
         origins: HashMap::new(),
+        extra: HashSet::new(),
         pruned: None,
         groups: None,
     };
@@ -139,6 +151,7 @@ pub fn compile(sources: &[Source], options: &Options) -> Compilation {
         let mut whole = emit::emit(&out.model, names, sources, options, None, None);
         out.css = std::mem::take(&mut whole[0].sheet.css);
         out.origins = std::mem::take(&mut whole[0].origins);
+        out.extra = std::mem::take(&mut whole[0].extra);
         let sheet = ubis_syntax::parse(&out.css);
         out.ir = ubis_analysis::ir::build(&[(&out.css, &sheet)]);
         compose::check(&out.model, names, &out.ir, &out.origins, &mut diagnostics);
@@ -169,6 +182,9 @@ pub fn compile(sources: &[Source], options: &Options) -> Compilation {
             helper_dts,
         });
     }
+    let complete = out.artifacts.is_some();
+    let levels = &options.severity;
+    out.ignored = suppress::apply(&mut diagnostics, sources, 0, levels, true, complete);
     diagnostics.sort_by_key(|d| {
         (
             std::cmp::Reverse(d.severity),

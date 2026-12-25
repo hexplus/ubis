@@ -190,6 +190,21 @@ function candidate(c) {
   return item;
 }
 
+/** Where a value comes from, if there is more to it than the winner. */
+function traced(v, property) {
+  const from = (t) => [t.kind === "inherited" ? ", inherited from " : ", set on ", make("code", "", t.from.element), " ", link(t.from.source)];
+  const out = [];
+  if (v.kind === "inherited" || (v.kind === "set" && v.variables.length))
+    out.push(make("p", "", make("code", "", property), " is ", make("code", "", v.text), ...(v.checked ? [] : [", if browsers take it"]), ...from(v)));
+  else if (v.kind === "default") out.push(make("p", "", "The browser's default for ", make("code", "", v.default), " counts."));
+  else if (v.kind === "initial") out.push(make("p", "", "It has its initial value."));
+  for (const t of v.variables) {
+    const rest = t.kind === "open" ? [` is open: ${t.open}`] : t.from ? [" is ", make("code", "", t.text), ...from(t)] : [" is not defined there"];
+    out.push(make("p", "", make("code", "", t.name), ...rest));
+  }
+  return out;
+}
+
 function explain(x) {
   if (x.error) return [make("p", "answer__headline", x.error)];
   const [first] = x.candidates;
@@ -198,7 +213,7 @@ function explain(x) {
   if (x.answer === "wins") headline.append(make("code", "", `${first.property}: ${first.value}`), " wins.");
   else if (x.answer === "unset") {
     headline.append("Nothing here sets ", make("code", "", x.property), ".");
-    more = "It is inherited, or the browser's default.";
+    if (x.value.kind === "open") more = "It is inherited, or the browser's default.";
   } else if (x.answer === "depends") {
     headline.append("It depends.");
     more = "The first of these that applies wins.";
@@ -213,6 +228,7 @@ function explain(x) {
     const value = preview.contentWindow.getComputedStyle(e).getPropertyValue(x.property);
     if (value) out.push(make("p", "", "Your browser computes: ", make("code", "browser", value)));
   }
+  out.push(...traced(x.value, x.property));
   const live = x.candidates.filter((c) => c.role !== "cannot apply");
   const never = x.candidates.filter((c) => c.role === "cannot apply");
   if (live.length) out.push(make("ul", "list", ...live.map(candidate)));

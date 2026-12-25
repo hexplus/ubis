@@ -62,6 +62,35 @@ pub enum Structural {
     },
 }
 
+/// Pseudo-elements that no browser takes with one of [`STATES`] after them;
+/// `tests/browser/selectors.test.mjs` compares.
+const STATELESS: [&str; 12] = [
+    "before",
+    "after",
+    "first-line",
+    "first-letter",
+    "selection",
+    "marker",
+    "backdrop",
+    "target-text",
+    "spelling-error",
+    "grammar-error",
+    "highlight",
+    "slotted",
+];
+const STATES: [&str; 10] = [
+    "hover",
+    "active",
+    "focus",
+    "focus-visible",
+    "focus-within",
+    "first-child",
+    "empty",
+    "checked",
+    "enabled",
+    "only-child",
+];
+
 /// Text of the opaque part that stands for the element with `:has()`.
 pub const HAS_ANCHOR: &str = ":has-anchor";
 
@@ -305,6 +334,10 @@ impl Parser<'_> {
                     if i >= b {
                         return Err(invalid("selector ends with a combinator"));
                     }
+                    // WebKit reads `a > > b` in a rule as `& > b`.
+                    if nested && self.combinator(i).is_some() {
+                        return Err(not_modeled("two combinators in a row"));
+                    }
                     Some(c)
                 }
                 None if saw_space => Some(Combinator::Descendant),
@@ -377,6 +410,9 @@ impl Parser<'_> {
                 }),
                 Kind::Hash(id, true) => out.push(Simple::Id(id.clone())),
                 Kind::Delim('.') => {
+                    if pseudo_element.is_some() {
+                        return Err(invalid("a class cannot follow a pseudo-element"));
+                    }
                     i += 1;
                     match self.tokens.get(i).map(|t| &t.kind) {
                         Some(Kind::Ident(c)) if i < end => out.push(Simple::Class(c.clone())),
@@ -384,6 +420,9 @@ impl Parser<'_> {
                     }
                 }
                 Kind::Open('[') => {
+                    if pseudo_element.is_some() {
+                        return Err(invalid("an attribute cannot follow a pseudo-element"));
+                    }
                     let close = self.close(i);
                     out.push(self.attribute(i + 1, close)?);
                     i = close;
@@ -435,6 +474,13 @@ impl Parser<'_> {
                     *element = Some(format!("::{name}"));
                 } else if element.is_some() {
                     // `::-webkit-scrollbar-thumb:hover`: state of the box.
+                    let of = element.as_deref().unwrap_or_default();
+                    let word = of.trim_start_matches(':').split('(').next();
+                    if word.is_some_and(|w| STATELESS.contains(&w))
+                        && STATES.contains(&name.as_str())
+                    {
+                        return Err(invalid("a pseudo-element like this has no states"));
+                    }
                     out.push(opaque(&format!(":{name}"), Some(name_class)));
                 } else {
                     out.push(Simple::PseudoClass(name));
@@ -446,7 +492,15 @@ impl Parser<'_> {
                 let name = name.to_ascii_lowercase();
                 let text = self.text(i, (close + 1).min(self.tokens.len()));
                 if double {
+                    if element.is_some() {
+                        return Err(not_modeled("nested pseudo-elements are not modeled"));
+                    }
                     *element = Some(format!("::{text}"));
+                    return Ok(close + 1);
+                }
+                if element.is_some() {
+                    // Browsers differ in what they take here.
+                    out.push(opaque(&format!(":{text}"), None));
                     return Ok(close + 1);
                 }
                 let args = || self.list(i + 1, close, false);
@@ -459,7 +513,13 @@ impl Parser<'_> {
                         (Err(_), "where") => opaque(text, Some(Specificity::default())),
                         (Err(_), _) => opaque(text, None),
                     },
-                    "not" => Simple::Not(args()?),
+                    "not" => {
+                        let list = args()?;
+                        if list.iter().any(|s| s.pseudo_element.is_some()) {
+                            return Err(invalid("`:not()` cannot contain a pseudo-element"));
+                        }
+                        Simple::Not(list)
+                    }
                     "has" => {
                         let inner = Parser { parent: Some(&[]), ..*self };
                         let s = inner.list(i + 1, close, true).ok();
@@ -591,6 +651,12 @@ mod tests {
             ("*|", true),
             ("[*|a]", false),
             ("p::part(a)::before", false),
+            ("p::part(a)::part(b)", false),
+            (".a::after:hover", true),
+            ("::selection:focus", true),
+            ("::before.a", true),
+            ("::before[a]", true),
+            (":not(::before)", true),
         ] {
             assert_eq!(parse_list(s, None).unwrap_err().invalid, want, "{s}");
         }
@@ -709,5 +775,12 @@ mod tests {
         assert_eq!(r(".a:not(.b)", ".b"), Tri::No);
         assert_eq!(r(".a:not(.b .c)", ".c"), Tri::Unknown);
         assert_eq!(r(":is(.a, .b):not(.a)", ".c"), Tri::Yes);
+    }
+
+    #[test]
+    fn two_combinators_in_a_row() {
+        let parent = parse_list(".x", None).unwrap();
+        assert!(parse_list("a > > b", None).unwrap_err().invalid);
+        assert!(!parse_list("a > > b", Some(&parent)).unwrap_err().invalid);
     }
 }

@@ -40,6 +40,14 @@ const PSEUDOS: &str = " hover active focus focus-visible focus-within link visit
     before after first-line first-letter marker selection placeholder backdrop \
     file-selector-button part slotted cue state fullscreen popover-open ";
 
+/// Those of [`PSEUDOS`] with two colons.
+const ELEMENTS: &str = " before after first-line first-letter marker selection placeholder \
+    backdrop file-selector-button part slotted cue ";
+
+/// Those of [`PSEUDOS`] that need something in parentheses.
+const FUNCTIONS: &str = " is where not has nth-child nth-last-child nth-of-type \
+    nth-last-of-type lang dir state ";
+
 /// States that some browsers know. The rule can still be dropped by the others.
 const NEWER: &str = " open playing paused muted seeking stalled buffering volume-locked \
     picture-in-picture current past future target-current active-view-transition heading \
@@ -73,6 +81,12 @@ const IMPLIES: [(&str, &str); 13] = [
     ("only-of-type", "first-of-type"),
     ("only-of-type", "last-of-type"),
 ];
+
+/// Pseudo-classes and pseudo-elements, with their colons, that are not known to
+/// be in every browser.
+pub fn unknown_pseudos(s: &Complex, out: &mut Vec<String>) {
+    doubts(s, out);
+}
 
 /// Can `explain` be told that an element is in this state?
 pub fn is_state(name: &str) -> bool {
@@ -227,23 +241,49 @@ fn outer(s: &Complex) -> Complex {
 pub fn doubts(s: &Complex, out: &mut Vec<String>) -> bool {
     let known = |text: &str| {
         let name = text.split('(').next().unwrap_or(text);
-        let argument = || text[name.len()..].trim_matches(['(', ')']);
-        PSEUDOS.contains(&format!(" {name} "))
-            && (name != "lang" || language_name(argument()).is_some())
+        PSEUDOS.contains(&format!(" {name} ")) && !ELEMENTS.contains(&format!(" {name} "))
     };
-    if let Some(p) = &s.pseudo_element
-        && !known(p.trim_start_matches(':'))
-    {
-        out.push(p.to_ascii_lowercase());
+    if let Some(p) = &s.pseudo_element {
+        let text = p.trim_start_matches(':');
+        let name = text.split('(').next().unwrap_or(text);
+        if !ELEMENTS.contains(&format!(" {name} ")) {
+            out.push(p.to_ascii_lowercase());
+        }
     }
-    let mut sure = true;
+    let mut sure = s.pseudo_element.as_deref().is_none_or(plain_element);
     for x in parts(s) {
         match x {
+            Simple::Attr {
+                ignore_case: Some(false),
+                ..
+            } => sure = false,
+            // A state of a pseudo-element.
+            Simple::Opaque { text, .. }
+                if text.starts_with(':') && text != SCOPE_ROOT && text != HAS_ANCHOR =>
+            {
+                let part = s.pseudo_element.as_deref().unwrap_or_default();
+                let stateful = part == "::file-selector-button" || part.starts_with("::part(");
+                sure &= stateful && matches!(text.as_str(), ":hover" | ":active" | ":focus");
+                if !known(&text[1..]) {
+                    out.push(text.to_ascii_lowercase());
+                }
+            }
             Simple::PseudoClass(p) if !known(p) => out.push(format!(":{p}")),
+            // These need something in parentheses.
+            Simple::PseudoClass(p) => sure &= !FUNCTIONS.contains(&format!(" {p} ")),
             Simple::Opaque { text, .. } => match text.strip_suffix('|') {
                 Some(prefix) => sure &= matches!(prefix, "" | "*"),
                 None if text == SCOPE_ROOT || text == HAS_ANCHOR => {}
-                None if text.starts_with("has(") || text.starts_with("nth-") => {
+                None if [
+                    "has(",
+                    "nth-child(",
+                    "nth-last-child(",
+                    "nth-of-type(",
+                    "nth-last-of-type(",
+                ]
+                .iter()
+                .any(|n| text.starts_with(n)) =>
+                {
                     match structural(text) {
                         Some(Structural::Has(l)) => {
                             for c in &l {
@@ -263,10 +303,10 @@ pub fn doubts(s: &Complex, out: &mut Vec<String>) -> bool {
                 }
                 None if text == "&" => sure = false,
                 None => {
-                    let text = text.trim_start_matches(':');
                     if !known(text) {
                         out.push(format!(":{}", text.to_ascii_lowercase()));
                     }
+                    sure &= plain_function(text);
                 }
             },
             Simple::Is(l) | Simple::Where(l) | Simple::Not(l) => {
@@ -278,6 +318,40 @@ pub fn doubts(s: &Complex, out: &mut Vec<String>) -> bool {
         }
     }
     sure
+}
+
+/// Is this pseudo-element written as every browser takes it?
+fn plain_element(p: &str) -> bool {
+    let text = p.trim_start_matches(':');
+    let Some((name, rest)) = text.split_once('(') else {
+        return !matches!(text, "part" | "slotted" | "highlight");
+    };
+    let argument = rest.trim_end_matches(')').trim();
+    let ident = |t: &str| {
+        t.starts_with(|c: char| c.is_ascii_alphabetic())
+            && t.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    };
+    match name {
+        "part" => !argument.is_empty() && argument.split_ascii_whitespace().all(ident),
+        "slotted" => argument == "*" || ident(argument.trim_start_matches('.')),
+        _ => false,
+    }
+}
+
+/// Is this pseudo-class with an argument written as every browser takes it?
+fn plain_function(text: &str) -> bool {
+    let Some((name, rest)) = text.split_once('(') else {
+        return true;
+    };
+    let argument = rest.trim_end_matches(')').trim();
+    match name.to_ascii_lowercase().as_str() {
+        "lang" => language_name(argument).is_some(),
+        "dir" => matches!(argument, "ltr" | "rtl"),
+        "state" => language_name(argument).is_some(),
+        "host" => !argument.contains([' ', ',', ':', '>']) && !argument.is_empty(),
+        _ => false,
+    }
 }
 
 fn parts(s: &Complex) -> impl Iterator<Item = &Simple> {

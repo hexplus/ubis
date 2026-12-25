@@ -1,14 +1,17 @@
 # ubis-cli
 
-[Ubis](https://github.com/hexplus/ubis#readme) is a compiler and analyzer for CSS. This is its command `ubis` as a prebuilt
-program, for projects without Rust. [Status](https://github.com/hexplus/ubis/blob/main/docs/status.md) says what is released and tested.
+[Ubis](https://github.com/hexplus/ubis#readme) finds, explains, corrects and prevents problems in CSS, with any framework.
+This is its command `ubis` as a prebuilt program, for projects without Rust. [Status](https://github.com/hexplus/ubis/blob/main/docs/status.md) says what is released and tested.
 
 ```sh
 npm install --save-dev ubis-cli
-npx ubis init                  # writes a configuration and a sample
-npx ubis check --markup src    # checks the styles, and the classes in src
-npx ubis compile               # writes generated/ubis.css
+npx ubis check                 # what is wrong in this project. Writes nothing
+npx ubis fix --dry-run         # what can be corrected safely
+npx ubis explain --html page.html --select "#save" --property color
 ```
+
+It needs no configuration. Components with variants can be written as
+[recipes](https://github.com/hexplus/ubis/blob/main/docs/language.md); `npx ubis init` writes a sample.
 
 `vite-plugin-ubis` uses it when it is installed. Programs exist for Windows, macOS and Linux on x64,
 and for macOS and Linux on arm64. Windows on arm64 runs the x64 program. The Linux programs are

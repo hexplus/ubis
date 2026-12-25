@@ -32,8 +32,9 @@ css       = declaration | nested rule | @media | @supports | @container | @start
 ```
 
 The only directive that nests is a slot inside a variant. Syntax that browsers would
-silently discard is an error in these files. Names of properties and their values are not checked, except for
-[tokens with a type](#token-types).
+silently discard is an error in these files. Properties, values and selectors that no browser knows are
+[warnings](diagnostics.md#names-and-values-ub0004-to-ub0008). The value of a token is only checked if the token
+[has a type](#token-types).
 
 ## Token types
 
@@ -79,6 +80,7 @@ equal specificity.
 | `@slot header` in `card` | `.card__header` |
 | `@slot header` in a variant of `card` | `.card__header:where(...)`; see [slots](#slots) |
 | `@variant tone(danger)` | `.button:where(.danger, .tone\:danger)` |
+| `@slot header` again, for [deep nesting](#slots) | `.card__header` in `@container style(--ubis-card-1: 1)` |
 | the default variant | `.button:where(:not(.secondary, .tone\:secondary, ...))` |
 
 One rule is emitted per definition, never one per combination.
@@ -138,10 +140,12 @@ The modifier goes on the recipe's element only. The slot can be at any depth ins
 that element itself. It has to be declared in the recipe, if only as `@slot header {}`.
 
 **Nested recipes.** A slot follows the nearest recipe around it, so a cozy card inside a compact one
-has a cozy header. CSS cannot say "nearest", and the generated selector is exact only while a
-variant switches at most twice on the way in: compact in cozy in compact works, and so do any number
-of compact cards in a row. With a further switch, a slot can get a variant that belongs to a card
-further out. [ADR 5](adr/0005-slot-variants.md) explains why.
+has a cozy header, however deep they are nested. If compact and cozy cards alternate four times or more on the way
+in, this needs a browser with style queries: Chrome 111, Safari 18, Firefox 151. In older ones such a slot
+looks as if no variant changed it. [ADR 5](adr/0005-slot-variants.md) explains why.
+
+For this, a recipe with such a variant sets custom properties named `--ubis-card-1`, `--ubis-card-2` and so on. Do not
+use these names yourself.
 
 `ubis explain --recipe card --slot header --variant density=compact` explains a slot.
 
@@ -288,7 +292,7 @@ plugin and [editors](editors.md) use the same file. Options on the command line 
 { "input": ["styles"], "outDir": "generated", "markup": ["src"], "externalCss": [] }
 ```
 
-Only `input` is required, unless `--input` gives it. An unknown key is an error.
+No key is required. To compile, Ubis needs `input`, here or as `--input`. An unknown key is an error.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
@@ -297,6 +301,9 @@ Only `input` is required, unless `--input` gives it. An unknown key is an error.
 | `markup` | List of paths | Files or directories whose class strings `ubis check` reads |
 | `externalCss` | List of paths | All other stylesheets the markup uses; `[]` says there are none. See [diagnostics](diagnostics.md#markup-ub4001-to-ub4007) |
 | `strict` | Boolean | Warnings fail the command |
+| `exclude` | List of paths | Files or directories in which [nothing is reported](checking.md#leaving-out-directories) |
+| `browsers` | List of names | Report also [what one of these does not have](diagnostics.md#browsers-of-a-project-ub0015): `chromium`, `firefox`, `webkit` |
+| `severity` | Object | How serious a finding is, by its code. See [diagnostics](diagnostics.md#ignoring-findings) |
 | `namespace` | Name | Goes before the [class of every recipe](#using-a-recipe) |
 | `layer` | Name | The cascade layer for recipes |
 | `prune` | Boolean | [Leave out what is unused](#leaving-out-what-is-unused); needs `markup` |

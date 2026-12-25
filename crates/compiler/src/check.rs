@@ -5,6 +5,7 @@ use crate::parse::DIRECTIVES;
 use crate::types::{self, value_kind};
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, BinaryHeap, HashMap};
+pub use ubis_analysis::diagnostic::{distance, suggest};
 use ubis_analysis::{Diagnostic, Severity, Source, ir::var_refs};
 use ubis_syntax::{Item, Span, lex, selector::parse_list};
 
@@ -210,11 +211,8 @@ fn recipes(model: &Model, sources: &[Source], out: &mut Vec<Diagnostic>) {
         let (first, others) = uses.split_first().expect("found by a use");
         let m = format!("`{name}` is not a defined token");
         let mut d = Diagnostic::new("UB1201", Severity::Warning, m, first.0, first.1).possible();
-        for (source, span) in others.iter().take(2) {
-            d = d.label(*source, *span, "used here too");
-        }
-        if others.len() > 2 {
-            d = d.note(format!("and in {} more places", others.len() - 2));
+        for (source, span) in others {
+            d.also(*source, *span, "used here too");
         }
         d = suggest(d, &name, known.iter().copied());
         if d.help.is_none() {
@@ -474,38 +472,4 @@ fn order(model: &mut Model, out: &mut Vec<Diagnostic>) {
         at,
         format!("{what}; involved: {}", list.join(", ")),
     ));
-}
-
-/// Add "did you mean" when something close exists.
-pub fn suggest<'a>(d: Diagnostic, name: &str, known: impl Iterator<Item = &'a str>) -> Diagnostic {
-    let best = known.map(|k| (distance(name, k), k)).min();
-    match best {
-        Some((n, k)) if n <= 2.max(name.len() / 4) => {
-            d.typo(name, k).help(format!("did you mean `{k}`?"))
-        }
-        _ => d,
-    }
-}
-
-/// Edits between two names, counting swapped neighbours as one.
-pub fn distance(a: &str, b: &str) -> usize {
-    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
-    let mut rows = vec![vec![0; b.len() + 1]; a.len() + 1];
-    for i in 0..=a.len() {
-        for j in 0..=b.len() {
-            rows[i][j] = if i == 0 || j == 0 {
-                i + j
-            } else {
-                let swap = i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1];
-                let change = rows[i - 1][j - 1] + usize::from(a[i - 1] != b[j - 1]);
-                let best = change.min(rows[i - 1][j] + 1).min(rows[i][j - 1] + 1);
-                if swap {
-                    best.min(rows[i - 2][j - 2] + 1)
-                } else {
-                    best
-                }
-            };
-        }
-    }
-    rows[a.len()][b.len()]
 }

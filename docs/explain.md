@@ -4,14 +4,24 @@ Says which declaration wins for one property of one element, and why. It reads t
 rendered. "Wins" always means "among the files given". The [playground](https://hexplus.github.io/ubis/) answers the
 same question for code that you paste.
 
+```text
+$ ubis explain --html page.html --select "#save" --property background-color
+wins                  background: var(--accent, teal)
+    .btn  (0,1,0)
+    css/app.css:2
+value: `navy`
+  `--accent` is `navy`, inherited from `main`, page.html:8
+scripts, animations and other stylesheets are not considered
+```
+
 There are four ways to say which element is meant:
 
 | | Use it for | Leaves open |
 | --- | --- | --- |
-| `--recipe button --variant tone=danger` | A component written in `.ubis.css`; `--slot header` for a part of it | What is around it |
+| `--html page.html --select "#save"` | Any page, with its own stylesheets | The least |
 | `--css app.css --class btn` | Any CSS, quickly | Everything you do not mention |
 | `--css app.css --exact --class btn --parent "div.card"` | Any CSS, with the element described in full | Siblings and children |
-| `--css app.css --html page.html --select "#save"` | Any CSS, with a page | The least |
+| `--recipe button --variant tone=danger` | A component written in `.ubis.css`; `--slot header` for a part of it | What is around it |
 
 The less you leave open, the fewer rules "may" apply.
 
@@ -37,17 +47,50 @@ In `--format json`, `answer` sums it up:
 | `depends` | One of those listed as winning, or `unset` if none of them always applies |
 | `undecided` | Something that may matter is outside the [model](cascade-model.md) |
 
+## The value
+
+If the winner refers to custom properties, or the value comes from an element further out, the answer says what it is
+in the end:
+
+```text
+$ ubis explain --html page.html --select b --property color
+value: `#222`, inherited from `body`, css/base.css:5
+  `--text` is `#222`, inherited from `html`, css/base.css:2
+```
+
+It is the value as somebody wrote it, with every `var()` replaced: `2em` stays `2em`, and is relative to the element
+that it is inherited from. In JSON it is `value`:
+
+| `kind` | Meaning |
+| --- | --- |
+| `set` | A declaration for this element sets it to `text` |
+| `inherited` | It is that of the element in `from` |
+| `initial` | The initial value of the property: somebody wrote `initial`, or a custom property is missing |
+| `default` | Nothing sets it, so the browser's default for the element in `default` counts |
+| `open` | It cannot be said; `open` has the reason |
+
+If `checked` is `false`, the value was put together from several parts, and Ubis does not know if browsers take it.
+If they do not, the declaration counts as `unset`.
+
+Nothing is said where the browser's own styles may matter, as for the color of a button that no rule sets, nor where
+a file has an `@property`. This is not worked out for recipes.
+
 ## An element of a page
 
 ```sh
-ubis explain --css app.css --property color --html page.html --select "#save" \
+ubis explain --property color --html page.html --select "#save" \
   --state hover --state "#menu:checked" --media "width: 800px" --container "width: 400px"
 ```
 
 - `--html`: a whole page, or one element with everything in it, as the browser has it. Copy it from the
   developer tools, for example. Siblings and children are known then, so `+`, `~`, `:has()`, `:nth-child()`,
-  `:empty` and the like can be decided. `<style>` elements in the file are not read.
+  `:empty` and the like can be decided.
 - `--select`: a selector that matches exactly one element of it.
+- Its stylesheets are read in order: each `<link>` with its `media`, and each `<style>`. Addresses that start with `/`
+  are looked for next to the page, in the current directory, and in `public`, `static` and `dist` there. Web addresses
+  are not loaded, and the answer counts them.
+- With `--css`, only the files that you name count, and no `<link>` or `<style>`.
+- `style` attributes always count.
 
 Browsers repair HTML while they read it; Ubis does not. If they would add or move something, as for a `<tr>`
 directly in a `<table>` or a missing end tag, that is an error with its line.
@@ -98,7 +141,8 @@ is 16 pixels, as in a browser whose font size was not changed. Conditions that n
 
 **`--supports`** says what the browser supports, as written in `@supports`: `"display: grid"`, `"not display: grid"` or
 `"selector(:open)"`. `all` is for whatever you do not mention. A browser drops a rule if it does not know a part of
-its selector. So `:open` and others that are not in every browser leave the answer open until you say this.
+its selector. So `:open` and others that are not in every browser leave the answer open until you say this. The same
+holds for values such as `width: stretch`.
 
 **`--lang`**, with `--css` only, is the language where no `lang` attribute gives one. A server or a `<meta>` can set
 it, so without this option it is open there. `""` is none.
@@ -120,14 +164,14 @@ Where browsers differ, as for `:optional` on a button, the answer stays open.
 
 ## Which stylesheets count
 
-`--css` takes files and directories, in the order in which the page loads them. Stylesheets that an `@import` names
+`--css` is for a page that is built somewhere else, or for no page at all. It takes files and directories, in the order in which the page loads them. Stylesheets that an `@import` names
 are read too, with the layer, the `supports()` and the media query of the import. Web addresses, addresses that
 start with `/`, and files that are missing are not: they are counted in the answer. In a directory, a file that
 another one imports is not loaded a second time.
 
 ## Limits
 
-- Other stylesheets, inline styles, scripts, animations and inheritance are not considered.
+- Other stylesheets, scripts and animations are not considered.
 - What a script changes stays open, and so do rules in a file with a default `@namespace` other than HTML.
 - Logical and physical names, such as `padding-block` and `padding-left`, are told apart by assuming horizontal
   text, unless the files set `writing-mode`. Whether text runs to the left or the right stays open.

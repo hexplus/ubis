@@ -4,7 +4,7 @@
 use crate::imports;
 use crate::model::*;
 use crate::types::{self, KINDS};
-use ubis_analysis::{Diagnostic, Severity, Source, check::syntax, ir::var_refs};
+use ubis_analysis::{Diagnostic, Severity, Source, check::syntax, ir::var_refs, validity};
 use ubis_syntax::{AtRule, Declaration, Item, Kind, Sheet, Span, Token as Tok, parse as parse_css};
 
 /// At-rules of the extension. Misplaced ones are reported here, not by the
@@ -22,6 +22,7 @@ pub fn parse(sources: &[Source], out: &mut Vec<Diagnostic>) -> Model {
         for d in out.iter_mut().filter(|d| d.labels[0].source == source) {
             d.severity = Severity::Error;
         }
+        validity::check(source, &s.text, &sheet, &DIRECTIVES, out);
         File {
             source,
             src: &s.text,

@@ -1,9 +1,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use ubis_analysis::Source;
 
 /// Generous for a stylesheet; keeps a wrong path from exhausting memory.
-const MAX_BYTES: u64 = 32 * 1024 * 1024;
+pub(crate) const MAX_BYTES: u64 = 32 * 1024 * 1024;
 
 pub fn display(p: &Path) -> String {
     p.to_string_lossy().replace('\\', "/")
@@ -54,6 +55,15 @@ pub fn find(dir: &Path, name: &str) -> Vec<PathBuf> {
 /// Files as given; directories recursively in name order, so the result does
 /// not depend on the file system.
 pub fn read_all(paths: &[PathBuf], suffixes: &[&str]) -> Result<Vec<Source>, String> {
+    read_all_or(paths, suffixes, &|_| None)
+}
+
+/// The same, where `unsaved` has another text for some files.
+pub fn read_all_or(
+    paths: &[PathBuf],
+    suffixes: &[&str],
+    unsaved: &dyn Fn(&Path) -> Option<String>,
+) -> Result<Vec<Source>, String> {
     let mut found = Vec::new();
     for p in paths {
         if p.is_dir() {
@@ -63,13 +73,12 @@ pub fn read_all(paths: &[PathBuf], suffixes: &[&str]) -> Result<Vec<Source>, Str
         }
     }
     let mut out: Vec<Source> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     for p in found {
         let path = display(&p);
-        if !out.iter().any(|s| s.path == path) {
-            out.push(Source {
-                text: read(&p)?,
-                path,
-            });
+        if seen.insert(path.clone()) {
+            let text = unsaved(&p).map_or_else(|| read(&p), Ok)?;
+            out.push(Source { path, text });
         }
     }
     Ok(out)
@@ -108,6 +117,41 @@ pub fn read_text(paths: &[PathBuf], skip: &Path) -> Result<Vec<Source>, String> 
     Ok(out)
 }
 
+/// `f` of each, in the same order, by several threads at once. The first run
+/// in a project mostly waits for the disk, and for programs that watch it.
+pub(crate) fn each<T: Sync, R: Send>(list: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    // For less, starting threads takes longer.
+    const FEW: usize = 32;
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(16));
+    if list.len() < FEW || threads == 1 {
+        return list.iter().map(f).collect();
+    }
+    let next = AtomicUsize::new(0);
+    let work = || {
+        let mut out = Vec::new();
+        loop {
+            let i = next.fetch_add(1, Ordering::Relaxed);
+            let Some(item) = list.get(i) else {
+                return out;
+            };
+            out.push((i, f(item)));
+        }
+    };
+    let mut all: Vec<(usize, R)> = std::thread::scope(|s| {
+        let others: Vec<_> = (1..threads).map(|_| s.spawn(work)).collect();
+        let mut all = work();
+        for o in others {
+            match o.join() {
+                Ok(part) => all.extend(part),
+                Err(e) => std::panic::resume_unwind(e),
+            }
+        }
+        all
+    });
+    all.sort_unstable_by_key(|(i, _)| *i);
+    all.into_iter().map(|(_, r)| r).collect()
+}
+
 /// What identifies an existing file, however its path is spelled.
 pub fn identity(path: &Path) -> Option<PathBuf> {
     path.canonicalize().ok()
@@ -119,7 +163,7 @@ pub fn same(a: &Path, b: &Path) -> bool {
         .is_ok_and(|a| b.canonicalize().is_ok_and(|b| a == b))
 }
 
-fn walk(dir: &Path, suffixes: &[&str], out: &mut Vec<PathBuf>) -> Result<(), String> {
+pub(crate) fn walk(dir: &Path, suffixes: &[&str], out: &mut Vec<PathBuf>) -> Result<(), String> {
     let list = fs::read_dir(dir).map_err(|e| format!("{}: {e}", display(dir)))?;
     let mut entries: Vec<_> = list.filter_map(|e| e.ok()).collect();
     entries.sort_by_key(|e| e.file_name());
@@ -140,17 +184,30 @@ fn walk(dir: &Path, suffixes: &[&str], out: &mut Vec<PathBuf>) -> Result<(), Str
 /// The stylesheet that an `@import` in the file `from` names. `None` for web
 /// addresses, for paths from the root of a site, and for what is not there.
 pub fn imported(from: &str, url: &str) -> Option<Source> {
+    imported_or(from, url, &|_| None)
+}
+
+/// The same, where `other` has the text of some files, or says with `None`
+/// inside that there is no such file.
+pub fn imported_or(
+    from: &str,
+    url: &str,
+    other: &dyn Fn(&str) -> Option<Option<String>>,
+) -> Option<Source> {
     let url = url.split(['?', '#']).next().unwrap_or(url);
-    if url.is_empty() || url.starts_with(['/', '\\']) || url.contains(':') {
+    // Nothing else is a stylesheet, and a finding can show lines of it.
+    let css = url.to_ascii_lowercase().ends_with(".css");
+    if !css || url.starts_with(['/', '\\']) || url.contains(':') {
         return None;
     }
     let dir = Path::new(from).parent().unwrap_or(Path::new(""));
     let path = ubis_compiler::clean(&dir.join(url));
-    let text = path.is_file().then(|| read(&path).ok())??;
-    Some(Source {
-        path: display(&path),
-        text,
-    })
+    let name = display(&path);
+    let text = match other(&name) {
+        Some(text) => text?,
+        None => path.is_file().then(|| read(&path).ok())??,
+    };
+    Some(Source { path: name, text })
 }
 
 /// Write to a neighbouring file and rename, so readers never see half a file.
@@ -170,4 +227,16 @@ pub fn write(path: &Path, text: &str) -> Result<(), String> {
         let _ = fs::remove_file(&temp);
         fail(e)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn several_threads_keep_the_order() {
+        for n in [0, 1, 31, 32, 5_000] {
+            let list: Vec<usize> = (0..n).collect();
+            let want: Vec<usize> = (0..n).map(|i| i * 2).collect();
+            assert_eq!(super::each(&list, |i| i * 2), want);
+        }
+    }
 }

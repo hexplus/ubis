@@ -10,10 +10,20 @@ use std::time::{Duration, Instant};
 use ubis_analysis::explain::{Element, explain, explain_in, queried_styles};
 use ubis_analysis::imports::link;
 use ubis_analysis::page::Page;
+use ubis_analysis::same::differences;
+use ubis_analysis::source_map::Map;
 use ubis_analysis::{check, ir};
 use ubis_compiler::{Options, Prune, Source, Stylesheets, check_markup, check_split, compile};
 use ubis_optimizer::{optimize, validate};
-use ubis_syntax::{Environment, Item, Kind, Token, lex, parse};
+use ubis_project::discover::Found;
+use ubis_project::{
+    Config,
+    fix::{Choice, plan},
+    impact::{Start, impact},
+    index::Index,
+    site,
+};
+use ubis_syntax::{Environment, Item, Kind, LineIndex, Token, lex, parse};
 
 struct Random(u64);
 impl Random {
@@ -52,6 +62,9 @@ const PIECES: &[&str] = &[
     "\"",
     "'",
     "/*",
+    "//",
+    "/* ubis-ignore UB0004 */",
+    "ubis-ignore-file UB0001 UB4002:",
     "*/",
     "<!--",
     "-->",
@@ -139,6 +152,12 @@ const PIECES: &[&str] = &[
     "class=\"a {",
     "className={`a ${",
     "<style>",
+    "<style lang=\"scss\">",
+    "<p style=\"top:0\">",
+    "style='",
+    "<p class=\"a b btn\">",
+    "@apply a;",
+    ":global(.a)",
     "</style>",
     "<",
     "=",
@@ -236,6 +255,18 @@ fn check_all(src: &str) {
         d.to_json(&sources);
     }
 
+    // The same as itself. Compared with a part of it, nothing breaks.
+    let alone = |text: String| {
+        let path = "x.css".into();
+        link(vec![Source { path, text }], &|_, _| None)
+    };
+    let whole = alone(src.into());
+    if let Ok(found) = differences(&whole, &alone(src.into())) {
+        assert!(found.is_empty(), "{found:?}");
+    }
+    let half = alone(src[..boundary(src, src.len() / 2)].into());
+    let _ = (differences(&whole, &half), differences(&half, &whole));
+
     let sheet = parse(src);
     let mut window = Environment::default();
     window.add("width: 800px").unwrap();
@@ -274,6 +305,34 @@ fn check_all(src: &str) {
         queried_styles(&ir, &page);
         explain_in(&ir, page, "color").answer();
     }
+    // A project with the input as every kind of file.
+    let ours = Source {
+        path: "y.css".into(),
+        text: ".a{top:0} .b{top:1px} .btn{top:2px;color:red}".into(),
+    };
+    let user = Source {
+        path: "y.jsx".into(),
+        text: "import s from './x.module.css';\ns.a; s['é']; s.nowhere;".into(),
+    };
+    let head = Source {
+        path: "z.jsx".into(),
+        text: format!("import s from './x.module.css';\n{src}"),
+    };
+    let mut markup: Vec<Source> = ["x.html", "x.vue", "x.svelte", "x.tsx"].map(source).into();
+    markup.extend([user, head]);
+    let found = Found {
+        css: vec![source("x.css"), source("x.module.css"), ours],
+        markup,
+        ..Found::default()
+    };
+    let all = &mut |_: &_, _: &_, _: &_| Choice::Take;
+    let p = plan(&found, &Config::default(), &[], all).unwrap();
+    p.files.iter().for_each(|f| drop(f.diff()));
+    let site = site::check(found, &Config::default()).unwrap();
+    for d in &site.diagnostics {
+        d.render(&site.sources);
+    }
+
     // Imported from itself, whatever the address.
     let read = |from: &str, _: &str| (from.len() < 3).then(|| source(&format!("{from}x")));
     let linked = link(vec![source("x")], &read);
@@ -351,6 +410,54 @@ fn broken_input_keeps_every_promise() {
 }
 
 #[test]
+fn broken_source_maps_are_survived() {
+    let mut r = Random(7);
+    let pieces = [
+        "A", "C", "D", "g", "gB", "AAAA", "AACA", "IAEE", "//////D", "+", ",", ";", ";;", "é", "=",
+    ];
+    let css = ".a{colr:red;é:1}\n.b{\n top:0}\n";
+    let texts = [".a {\n colr: red }", "", "é\r\n\r\n.b{"];
+    let mut read = 0;
+    for _ in 0..20_000 {
+        let mappings: String = (0..r.below(12)).map(|_| r.pick(&pieces)).collect();
+        let one = format!(
+            r#"{{"version":3,"sourceRoot":{},"sources":["a","b"],"mappings":"{mappings}"}}"#,
+            r.pick(&["null", "3", "\"/x\""])
+        );
+        let n = r.pick(&["0", "1", "18446744073709551615", "-1"]);
+        let many = format!(
+            r#"{{"version":3,"sections":[{{"offset":{{"line":{n},"column":{n}}},"map":{one}}}]}}"#
+        );
+        for text in [&one, &many] {
+            let Some(mut map) = Map::parse(text) else {
+                continue;
+            };
+            read += 1;
+            if r.below(2) == 0 {
+                map.after_mark();
+            }
+            let lines = LineIndex::new(css);
+            for (at, _) in css.char_indices() {
+                let (line, column) = lines.locate(css, at);
+                map.source(line, column);
+                map.origin(css, &lines, at, None);
+                map.origin(css, &lines, at, Some(r.pick(&texts)));
+            }
+        }
+    }
+    assert!(read > 1000, "{read}");
+    // Nothing on a very long way back.
+    let empty = format!(
+        r#"{{"version":3,"sources":[],"mappings":"{}"}}"#,
+        ",;".repeat(1_000_000)
+    );
+    let end = "\n".repeat(1_000_000);
+    let lines = LineIndex::new(&end);
+    let map = Map::parse(&empty).unwrap();
+    assert!(map.origin(&end, &lines, end.len(), None).is_none());
+}
+
+#[test]
 fn repetition_does_not_explode() {
     for piece in PIECES {
         let src = piece.repeat(1000);
@@ -362,4 +469,83 @@ fn repetition_does_not_explode() {
             start.elapsed()
         );
     }
+}
+
+/// Renames whatever has a name, and finds as much of the new one.
+#[test]
+fn names_in_broken_input_can_be_renamed() {
+    let seeds = seeds();
+    let number = |name: &str, default: u64| {
+        std::env::var(name).map_or(default, |v| v.parse().expect("a number"))
+    };
+    let mut r = Random(number("FUZZ_SEED", 11));
+    let runs = number("FUZZ_RUNS", 600);
+    let mut renamed = 0;
+    for _ in 0..runs {
+        let texts: Vec<String> = (0..4).map(|_| input(&mut r, &seeds)).collect();
+        let source = |(path, text): (&str, &String)| Source {
+            path: path.into(),
+            text: text.clone(),
+        };
+        let css = ["a.css", "b.module.css"].into_iter().zip(&texts);
+        let markup = [r.pick(&["x.html", "x.vue", "x.svelte", "x.astro"]), "y.jsx"];
+        let found = Found {
+            css: css.map(source).collect(),
+            markup: markup.into_iter().zip(&texts[2..]).map(source).collect(),
+            ..Found::default()
+        };
+        let index = Index::new(found, &|_| None);
+        let files: Vec<Start> = (0..index.sources.len()).map(Start::File).collect();
+        impact(&index, &files);
+        for (i, s) in index.sources.iter().enumerate() {
+            let at = boundary(&s.text, r.below(s.text.len() + 1));
+            let Some((symbol, span)) = index.at(i, at) else {
+                continue;
+            };
+            assert!(span.start <= at && at <= span.end);
+            let places = index.places(&symbol);
+            let starts = [Start::Name(symbol.clone()), Start::Place(i, at)];
+            let reached = impact(&index, &starts);
+            for r in &reached.rules {
+                assert!(index.sources[r.at.source].text.is_char_boundary(r.at.start));
+            }
+            for p in &places {
+                let _ = p.span.of(&index.sources[p.source].text);
+                index.rule(p);
+            }
+            let new = if symbol.written().starts_with("--") {
+                "--qq"
+            } else {
+                "qq"
+            };
+            let Ok(all) = index.rename(&symbol, new) else {
+                continue;
+            };
+            renamed += 1;
+            let sure = all.edits.iter().filter(|e| e.doubt.is_none()).count();
+            let mut found = Found::default();
+            let files = all.changes(&index);
+            for s in &index.sources {
+                let mut s = s.clone();
+                if let Some(c) = files.iter().find(|c| c.path == s.path) {
+                    s.text.clone_from(&c.new);
+                }
+                if s.path.ends_with(".css") {
+                    found.css.push(s);
+                } else {
+                    found.markup.push(s);
+                }
+            }
+            let after = Index::new(found, &|_| None);
+            let name = symbol.written();
+            let sigil = &name[..name.len() - name.trim_start_matches(['.', '#', '@']).len()];
+            let named = after.named(&format!("{sigil}{new}")).unwrap();
+            let same = named.iter().find(|s| after.home(s) == index.home(&symbol));
+            let same = same.unwrap_or_else(|| panic!("{name} is lost in {texts:?}"));
+            let now = after.places(same);
+            let now = now.iter().filter(|p| p.doubt.is_none()).count();
+            assert!(now >= sure, "{name}: {sure} became {now} in {texts:?}");
+        }
+    }
+    assert!(renamed > 20, "{renamed}");
 }

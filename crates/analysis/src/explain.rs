@@ -1,10 +1,12 @@
 //! "Which declaration wins, and why?" for one described element.
 
-use crate::ir::{Ir, NOT_LOADED, Namespace};
+use crate::ir::{Decl, Ir, NOT_LOADED, Namespace};
 pub use crate::matching::is_state;
 use crate::matching::{doubts, matches, matches_in, settle, valid_in};
 use crate::page::Page;
 use crate::states::foreign;
+use crate::support::{everywhere, everywhere_value};
+use crate::validity::accepted;
 use serde_json::{Value, json};
 use std::cmp::{Ordering, Reverse};
 use std::collections::BTreeSet;
@@ -12,6 +14,7 @@ use ubis_cascade::Tri;
 use ubis_cascade::precedence::{Criterion, Layer, Precedence, Proximity, compare};
 use ubis_cascade::property::{overlap, overlap_horizontal};
 use ubis_cascade::selector::{AttrOp, Complex, Simple, Specificity, intersect};
+use ubis_syntax::evaluate_supports;
 
 /// The element being asked about. Attributes in `absent` are known to be
 /// missing; anything not mentioned is open.
@@ -71,6 +74,8 @@ pub struct Candidate {
     pub never: &'static str,
     /// Part of the selector that some browsers do not know, which drop the rule.
     pub doubt: Option<String>,
+    /// No tested browser accepts the declaration, but a newer one may.
+    pub refused: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -139,7 +144,8 @@ impl Explanation {
                 "value": d.value,
                 "important": d.important,
                 "selector": r.text,
-                "specificity": c.precedence.specificity.map(|s| s.to_string()),
+                "specificity": c.precedence.specificity
+                    .filter(|_| r.element.is_none()).map(|s| s.to_string()),
                 "conditions": r.conditions.iter().map(|c| &c.text).collect::<Vec<_>>(),
                 "source": place(c.decl),
                 "because": c.because(),
@@ -180,10 +186,12 @@ impl Candidate {
                 "it depends on layer order, on which `@scope` is nearer, or on a selector that is not modeled"
                     .to_string()
             }
-            (Applies::Sometimes, _) if self.doubt.is_some() => format!(
-                "browsers that do not know `{0}` drop the rule; if yours does, add --supports \"selector({0})\"",
-                self.doubt.as_deref().unwrap_or("")
-            ),
+            (Applies::Sometimes, _) if self.refused => {
+                "no tested browser accepts it, so it only counts in one that does".to_string()
+            }
+            (Applies::Sometimes, _) if self.doubt.is_some() => {
+                self.doubt.clone().unwrap_or_default()
+            }
             (_, Some(by)) => format!("ranks below the one above by {}", by.as_str()),
             _ => String::new(),
         }
@@ -194,13 +202,40 @@ pub fn explain(ir: &Ir, element: &Element, property: &str) -> Explanation {
     explain_in(ir, Page::from(element), property)
 }
 
+const SKIPPED: &str = "the browser skips it, because it does not accept the value";
+
+/// Does the browser accept a declaration? With what to say if that is open
+/// because only some browsers do.
+fn taken(ir: &Ir, d: &Decl, property: &str) -> (Tri, Option<String>) {
+    let taken = accepted(&d.name, &d.value);
+    // Who asks about `-webkit-line-clamp` has a browser that knows it.
+    let everywhere = if d.name == property {
+        everywhere_value(&d.name, &d.value)
+    } else {
+        everywhere(&d.name, &d.value)
+    };
+    if taken != Tri::Yes || everywhere || ir.modern {
+        return (taken, None);
+    }
+    let test = format!("{}: {}", d.name, d.value);
+    let given = ir.given.as_ref();
+    match given.map_or(Tri::Unknown, |g| evaluate_supports(&format!("({test})"), g)) {
+        Tri::Unknown => {
+            let why =
+                format!("not every browser accepts it; if yours does, add --supports \"{test}\"");
+            (Tri::Unknown, Some(why))
+        }
+        said => (said, None),
+    }
+}
+
 /// Like [`explain`], for the element selected in a page.
 pub fn explain_in(ir: &Ir, mut page: Page, property: &str) -> Explanation {
     settle(&mut page);
     explain_settled(ir, &page, property)
 }
 
-fn explain_settled(ir: &Ir, page: &Page, property: &str) -> Explanation {
+pub(crate) fn explain_settled(ir: &Ir, page: &Page, property: &str) -> Explanation {
     let element = &page.nodes[page.subject].element;
     let mut facts: Vec<Simple> = Vec::new();
     facts.extend(
@@ -275,6 +310,27 @@ fn explain_settled(ir: &Ir, page: &Page, property: &str) -> Explanation {
             continue;
         }
         let rule = ir.rule_of(d);
+        if let Some(e) = rule.element {
+            if e == page.subject {
+                let (taken, some) = taken(ir, d, property);
+                candidates.push(Candidate {
+                    decl: i,
+                    applies: match taken {
+                        Tri::Yes => Applies::Always,
+                        Tri::Unknown => Applies::Sometimes,
+                        Tri::No => Applies::Never,
+                    },
+                    precedence: ir.precedence(d, &Complex::simple(vec![Simple::Universal])),
+                    writes,
+                    loses_by: None,
+                    undecided: false,
+                    never: SKIPPED,
+                    refused: taken == Tri::Unknown && some.is_none(),
+                    doubt: some,
+                });
+            }
+            continue;
+        }
         if rule.invalid {
             continue;
         }
@@ -289,7 +345,10 @@ fn explain_settled(ir: &Ir, page: &Page, property: &str) -> Explanation {
             continue;
         }
         if element.closed && selectors.iter().all(|s| elsewhere(s, element, &facts)) {
-            left_out.insert(d.rule);
+            // Of an element described in full, there is nothing to add.
+            if !element.exact {
+                left_out.insert(d.rule);
+            }
             continue;
         }
         // The strongest selector of the list that matches is what counts. That
@@ -307,14 +366,19 @@ fn explain_settled(ir: &Ir, page: &Page, property: &str) -> Explanation {
             Some(Namespace::Html) => !line_is_foreign,
             Some(Namespace::Other) => false,
         };
-        let certain = in_namespace && rule.holds == Tri::Yes && kept == Tri::Yes;
+        let (taken, some) = taken(ir, d, property);
+        let certain =
+            in_namespace && rule.holds == Tri::Yes && kept == Tri::Yes && taken == Tri::Yes;
         let doubt = || {
             let mut parts = Vec::new();
             for s in &lists {
                 doubts(s, &mut parts);
             }
             let open = |p: &String| !ir.known.iter().any(|k| k.0 == *p);
-            parts.into_iter().find(open)
+            let part = parts.into_iter().find(open)?;
+            Some(format!(
+                "browsers that do not know `{part}` drop the rule; if yours does, add --supports \"selector({part})\""
+            ))
         };
         let mut outside = false;
         let mut found: Vec<(Applies, Precedence)> = Vec::new();
@@ -334,7 +398,8 @@ fn explain_settled(ir: &Ir, page: &Page, property: &str) -> Explanation {
                 None => anywhere,
             };
             let excluded = hit == Tri::No || intersect(s, &subject).result == Tri::No;
-            let applies = if excluded || rule.holds == Tri::No || kept == Tri::No {
+            let dropped = rule.holds == Tri::No || kept == Tri::No || taken == Tri::No;
+            let applies = if excluded || dropped {
                 Applies::Never
             } else if certain && hit == Tri::Yes {
                 Applies::Always
@@ -369,13 +434,17 @@ fn explain_settled(ir: &Ir, page: &Page, property: &str) -> Explanation {
                     "the browser does not know a part of its selector"
                 } else if outside {
                     "this element is not in its `@scope`"
+                } else if taken == Tri::No {
+                    SKIPPED
                 } else {
                     "its selector excludes this element"
                 },
                 doubt: match applies {
                     Applies::Sometimes if kept == Tri::Unknown && !ir.modern => doubt(),
+                    Applies::Sometimes => some.clone(),
                     _ => None,
                 },
+                refused: taken == Tri::Unknown && some.is_none(),
             }));
         }
     }
@@ -388,7 +457,7 @@ fn explain_settled(ir: &Ir, page: &Page, property: &str) -> Explanation {
     let default_winner = candidates
         .iter()
         .position(|c| c.applies == Applies::Always && c.writes == Tri::Yes);
-    let mut incomplete = false;
+    let mut incomplete = ir.unclear.contains(&page.subject);
     for i in 1..live {
         match compare(&candidates[i - 1].precedence, &candidates[i].precedence) {
             Some((Ordering::Greater, by)) => candidates[i].loses_by = Some(by),
@@ -522,8 +591,10 @@ fn rank(p: &Precedence) -> impl Ord + use<> {
         Layer::Unordered(n) => (0, i64::from(n)),
         Layer::Ranked(n) => (1, i64::from(n)),
         Layer::Unlayered => (2, 0),
+        // Also among those that are important.
+        Layer::Attached => (3, 0),
     };
-    let layer = if p.important {
+    let layer = if p.important && p.layer != Layer::Attached {
         (-layer.0, -layer.1)
     } else {
         layer
@@ -586,8 +657,8 @@ fn always(s: &Complex, facts: &[Simple]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ir::build;
-    use ubis_syntax::parse;
+    use crate::ir::{build, build_for};
+    use ubis_syntax::{Environment, parse};
 
     #[test]
     fn ranks_and_classifies() {
@@ -674,6 +745,38 @@ mod tests {
         // A layer that is first named in a condition has no known place.
         let css = "@media print{@layer p{}} @layer q{.b{color:red}} @layer p{.b{color:blue}}";
         assert_eq!(roles(css, "b").0, "red? blue?");
+    }
+
+    #[test]
+    fn values_that_some_browsers_do_not_take() {
+        let css = ".a{width:1px;width:stretch;-webkit-line-clamp:2}";
+        let ask = |property: &str, supports: &[&str]| {
+            let mut given = Environment::default();
+            supports.iter().for_each(|s| given.add_supports(s).unwrap());
+            let ir = build_for(&[(css, &parse(css))], &given);
+            let element = Element {
+                classes: vec!["a".into()],
+                ..Element::default()
+            };
+            let e = explain(&ir, &element, property);
+            let roles: Vec<_> = (0..e.candidates.len())
+                .map(|i| format!("{}: {}", ir.decls[e.candidates[i].decl].value, e.role(i)))
+                .collect();
+            (roles.join("; "), e.candidates[0].because())
+        };
+        let (roles, why) = ask("width", &[]);
+        assert_eq!(roles, "stretch: wins when it applies; 1px: wins");
+        assert!(why.contains("--supports \"width: stretch\""), "{why}");
+        assert_eq!(
+            ask("width", &["width: stretch"]).0,
+            "stretch: wins; 1px: overridden"
+        );
+        assert_eq!(ask("width", &["all"]).0, "stretch: wins; 1px: overridden");
+        assert_eq!(
+            ask("width", &["not width: stretch"]).0,
+            "1px: wins; stretch: cannot apply"
+        );
+        assert_eq!(ask("-webkit-line-clamp", &[]).0, "2: wins");
     }
 
     #[test]

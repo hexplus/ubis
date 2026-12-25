@@ -1,35 +1,140 @@
 # Ubis
 
-**A compiler and analyzer for CSS that finds conflicts between styles when you build, not when a user sees them.**
+**Make CSS predictable.** Ubis finds, explains, corrects and prevents problems in CSS.
+Any CSS. Any framework. Any project.
 
 **▶ [Open the playground](https://hexplus.github.io/ubis/)**: paste CSS and HTML, click an element, and see which
 declaration wins and why. It runs in your browser: nothing to install, and what you type is not sent anywhere.
 
-You write components with variants in CSS files. Ubis turns them into ordinary CSS with plain class names, checks
-the markup that uses them, and says why a declaration wins. It is a command-line program written in Rust, with a
-Vite plugin and a VS Code extension.
+You keep your framework, your styling tools and your files as they are. Ubis is a command-line program written in Rust,
+with a language server for editors and tools for AI agents. It reads the source and runs none of your code.
 
 **Status: early.** What is described here works and is tested, but there is no release yet: you build it from
 this repository. See [what is ready](#what-is-ready).
 
-## What it is
+## In a project that you have
 
-Ubis has three parts. The third works without the other two, on any CSS:
+No configuration, no migration. Shortened:
 
-1. **A small extension of CSS**, in `.ubis.css` files: components with variants (*recipes*), their parts (*slots*)
-   and typed values (*tokens*). The rest of such a file is the CSS you know.
-2. **A checker** for these files, and for the class names in HTML, JSX, Vue, Svelte and Astro files.
-3. **Tools for the CSS you already have**: `explain` says which declaration wins and why, `analyze` reports
-   problems, and `optimize` makes only those rewrites that separate code has confirmed.
+```text
+$ ubis check
+warning[UB5001] (possible): `btn-danger` does nothing here: `btn-quiet` sets the same and wins
+  --> index.html:6:24  <button class="btn btn-danger btn-quiet" id="delete">Delete</button>
+  --> src/app.css:6:14  .btn-quiet { background: transparent; }  (this wins)
+  --> src/app.css:5:15  .btn-danger { background: crimson; }  (over this)
+  note: it comes later in the stylesheet; the order of classes in markup does not decide
+  help: remove `btn-danger`, or `btn-quiet` if that is the one you did not mean
 
-It is not
+warning[UB0005] (possible): no tested browser accepts `8` for `padding`
+  --> src/app.css:2:12  padding: 8 16px;
+  note: browsers skip this declaration
+  help: a length needs a unit: `8px`
 
-- **a CSS framework**: it brings no finished components and no utility classes;
-- **a library in the page**: the output is a stylesheet. A typed helper for class names is optional;
-- **a way to scope styles**: class names are global, as in CSS. A
-  [namespace](docs/language.md#using-a-recipe) can go before the names of recipes.
+warning[UB0011]: no tested browser accepts `768` for `min-width`
+  --> src/app.css:14:20  @media (min-width: 768) {
+  note: this part is never true, and neither is its opposite
+  help: a length needs a unit: `768px`
+```
 
-## An example
+What browsers accept was asked of Chromium, Firefox and WebKit. Of mistakes made in published stylesheets, Ubis finds
+[over 99%](docs/evaluation.md), and it reported nothing there that a browser accepts. "(possible)" means that something
+Ubis cannot see could change the answer; see [what the answers mean](docs/confidence.md).
+
+**Correct it.** `ubis fix` changes a file by itself only where it is proven that browsers show the same. What was probably
+meant is a suggestion, and waits for you:
+
+```text
+$ ubis fix --suggested --dry-run
+--- a/src/app.css
++++ b/src/app.css
+@@ -1,5 +1,5 @@
+ .btn {
+-  padding: 8 16px;
++  padding: 8px 16px;
+   background: var(--accent, teal);
+ }
+```
+
+**Understand it.** Why is this button not red?
+
+```text
+$ ubis explain --html index.html --select "#delete" --property background-color
+wins                  background: transparent
+    .btn-quiet  (0,1,0)
+    src/app.css:6
+overridden            background: crimson
+    .btn-danger  (0,1,0)
+    src/app.css:5
+    ranks below the one above by source order
+```
+
+**Change it without surprises.** `ubis impact .btn` lists the rules and the elements that depend on a class.
+`ubis verify --since main` proves that a changed stylesheet gives every element the same styles, or says what is
+different. In CI, `ubis check --strict --since origin/main` fails only for [new mistakes](docs/checking.md#only-what-is-new).
+
+## Get started
+
+You need Rust 1.88 or later. In a copy of this repository:
+
+```sh
+cargo install --path crates/cli
+```
+
+Then, in your project:
+
+```sh
+ubis check            # what is wrong
+ubis doctor           # what Ubis can read here, and what would help
+```
+
+Two settings in `ubis.config.json` are useful in many projects. Both are optional:
+
+```json
+{ "browsers": ["chromium", "firefox", "webkit"], "exclude": ["legacy"] }
+```
+
+With `browsers`, Ubis also reports [what one of them does not have](docs/diagnostics.md#browsers-of-a-project-ub0015). It
+knows one version of each, and no older ones. In what `exclude` lists, [nothing is
+reported](docs/checking.md#leaving-out-directories). [All settings](docs/language.md#configuration)
+
+| Command | What it does |
+| --- | --- |
+| `ubis check` | Checks any [project](docs/checking.md): its CSS, and the classes in its markup. Writes nothing |
+| `ubis fix` | [Corrects](docs/corrections.md) what is found, where it is proven that browsers show the same, and lists what else could be corrected |
+| `ubis explain` | Says which declaration wins for a property, and why |
+| `ubis impact` | Shows [what depends](docs/impact.md) on a class, a custom property, a rule or a file, or on what a branch changed |
+| `ubis verify` | [Proves](docs/verifying.md) that a changed stylesheet gives every element the same styles, or says what is in the way |
+| `ubis rename` | [Renames](docs/renaming.md) a class, an ID, a custom property or an animation in all files, and lists the places that need a look |
+| `ubis doctor` | Says what of a project can be read, what cannot, and what would help |
+| `ubis analyze` | Reports on any CSS file, whatever produced it. Never changes it |
+| `ubis optimize` | Rewrites any CSS file where a separate verifier confirms that nothing changes |
+| `ubis lsp` | Language server for editors |
+| `ubis mcp` | The questions above as tools for [AI agents](docs/agents.md). Writes nothing |
+| `ubis compile`, `ubis watch` | For [recipes](#recipes-if-you-want-them): writes the CSS, a source map, a manifest and a typed helper, once or on every change |
+
+## With your tools
+
+| You write | What Ubis does |
+| --- | --- |
+| CSS, also in HTML, Vue, Svelte and Astro | Reads it, and the classes in markup, JSX and scripts |
+| Tailwind, Bootstrap | Judges the classes by the CSS that comes out: `ubis check . dist/app.css` |
+| Sass, Less, PostCSS | Reads the CSS that comes out. With a source map, findings name the file you wrote |
+| CSS Modules | Knows which names a module has, and reports `styles.titel` |
+| Styles in scripts, such as styled-components | Not read. `ubis doctor` says so |
+
+[Compatibility](docs/audit/COMPATIBILITY_MATRIX.md) says exactly what is tested with each.
+[Integration](docs/integration.md) has the steps for editors, CI, build tools and agents.
+
+**VS Code.** In any project, the extension shows findings while you type and corrects them, shows the rules behind a
+class, finds where it is used and renames it everywhere. See [docs/editors.md](docs/editors.md).
+
+**AI agents.** An agent does not see the page. `ubis mcp`, or the command line with `--format json`, answers from the
+source what it would otherwise guess. See [docs/agents.md](docs/agents.md).
+
+## Recipes, if you want them
+
+Checking finds mistakes, but cannot know which combinations you wanted. If you write a component as a *recipe*, in a
+`.ubis.css` file, Ubis knows. This is optional: nothing above needs it. The rest of such a file is ordinary CSS.
 
 A component with its variants:
 
@@ -53,7 +158,7 @@ The recipe is a class, and so is each variant:
 <button class="button danger">Delete</button>
 ```
 
-## What it tells you
+Now combinations that you did not mean are found.
 
 **Variants that exclude each other, and misspelled ones:**
 
@@ -88,92 +193,8 @@ warning[UB2102]: undeclared competing writes in `checkout`: `button` and `compac
 
 Two components on one element that no recipe combines are a warning, too.
 
-**Why a declaration wins.** For the button that `ubis init` writes (shortened):
-
-```text
-$ ubis explain --recipe button --variant tone=danger --property background-color
-wins when it applies  background-color: var(--color-danger-hover)
-    .button:where(.danger, .tone\:danger):hover  (0,2,0)
-    styles/button.ubis.css:52
-wins                  background-color: var(--color-danger)
-    .button:where(.danger, .tone\:danger)  (0,1,0)
-    styles/button.ubis.css:48
-    ranks below the one above by specificity
-```
-
-For any other CSS, name the files and the element. An HTML file adds everything around the element, and the
-state and the window can be given as well:
-
-```sh
-ubis explain --css app.css --class btn --property color
-ubis explain --css app.css --html page.html --select "#save" --state hover --media "width: 800px" --property color
-```
-
-If the answer depends on something Ubis was not told, it says on what.
-[docs/explain.md](docs/explain.md) has all options, and what the answers mean.
-
-## Does it make CSS safer to write?
-
-Yes, against certain mistakes. Components written as recipes become safer to change, because these show up when you
-build:
-
-| Mistake | Reported as |
-| --- | --- |
-| Two variants that exclude each other, `button primary danger` | Error |
-| Broken syntax that browsers would silently skip, such as `color red;`, in a `.ubis.css` file | Error |
-| A token whose value is not of its declared type | Error |
-| Combined components that set the same property, and nobody decided which wins | Warning |
-| A token that does not exist, or a color where a length belongs | Warning |
-| A class that looks like a misspelled variant, `dnager` | Note; a warning once `externalCss` lists your other stylesheets |
-
-Warnings fail a build only with `--strict`. Two problems do not arise in the first place: all variants of a recipe
-have the same specificity, so they do not outrank each other, and `danger` does nothing in the CSS of Ubis without
-its component.
-
-It does not protect you from
-
-- **global names**: a `.danger` rule in another stylesheet still applies to your button. Writing `tone:danger`
-  avoids that;
-- **what it cannot see**: class names put together at runtime, inline styles, scripts, and stylesheets it was not
-  given;
-- **misspelled properties and invalid values**: `colr: red` and `color: 12px` are not reported. A linter
-  for ordinary CSS, such as Stylelint, can check the output for those;
-- **design mistakes**: it does not notice that text overflows or has too little contrast.
-
-For CSS without recipes, `explain` and `analyze` help you understand what happens, but prevent little.
-
-## Get started
-
-You need Rust 1.88 or later. In a copy of this repository:
-
-```sh
-cargo install --path crates/cli
-```
-
-Then, in your project:
-
-```sh
-ubis init                  # writes ubis.config.json and styles/button.ubis.css
-ubis compile               # writes generated/ubis.css
-ubis check --markup src    # checks the styles, and the classes in src
-```
-
-Load `generated/ubis.css` like any stylesheet and write `class="button danger"`. In CI, use
-`ubis check --strict`: conflicts between components are warnings, and without it only errors fail the command.
-
-| Command | What it does |
-| --- | --- |
-| `ubis check` | Checks styles, and the markup that uses them. Writes nothing |
-| `ubis compile`, `ubis watch` | Writes the CSS, a source map, a manifest and a typed helper, once or on every change |
-| `ubis explain` | Says which declaration wins for a property, and why |
-| `ubis analyze` | Reports on any CSS file, whatever produced it. Never changes it |
-| `ubis optimize` | Rewrites any CSS file where a separate verifier confirms that nothing changes |
-| `ubis lsp` | Language server for editors |
-
-To try Ubis without installing it, use the [playground](https://hexplus.github.io/ubis/). To try it on a project
-without adopting it, run `ubis analyze` and `ubis explain` on the CSS you already have.
-
-## Recipes
+The generated CSS has plain class names and needs no script in the page. `ubis init` writes a configuration and a sample,
+and `ubis compile` the CSS.
 
 Modifiers can be in any order, and leaving one out gives the default. `danger` means nothing to Ubis without
 `button`, so modifiers do not leak. The same strings work in every framework, and changing them at runtime needs
@@ -204,27 +225,24 @@ Larger projects can:
 - load recipes with the route that needs them, with `"split": true`. Recipes stay together where loading order
   could change the result.
 
+**With build tools.** `vite-plugin-ubis` compiles on every change, updates the page without losing its state, and shows
+mistakes in Vite's overlay; see [packages/vite](packages/vite/README.md). With others, run `ubis watch` next to the dev
+server and `ubis compile` before a build. [examples/bundlers](examples/bundlers/build.mjs) does it with webpack, Rspack,
+esbuild and PostCSS.
+
 [docs/language.md](docs/language.md) has the whole language and all settings.
 
-## With your tools
+## What it does not do
 
-**Vite.** The plugin compiles on every change and updates the page without losing its state. Mistakes appear in
-Vite's overlay and fail builds. The examples use it from this repository. See
-[packages/vite](packages/vite/README.md).
-
-```js
-// vite.config.js
-import ubis from "vite-plugin-ubis";
-export default { plugins: [ubis()] };
-```
-
-**Other build tools.** Run `ubis watch` next to the dev server and `ubis compile` before a build.
-
-**VS Code.** The extension shows findings while you type, completes classes and tokens, and jumps from a class to
-its rule. See [docs/editors.md](docs/editors.md).
-
-**Frameworks.** The output is plain CSS, so none is required. [examples](examples) has a project for each one
-that is tested.
+- **It is no CSS framework**: no finished components, no utility classes, no way of working that you have to follow.
+- **It does not see the page.** Class names put together at runtime, styles from scripts, and stylesheets it was not given
+  are outside of what it knows. Where it cannot tell, it says so.
+- **A valid value that is not what you meant is no mistake for it**, nor is text that overflows or has too little contrast.
+- **It is no minifier.** Safe rewrites save under 0.05% on Bootstrap and Bulma. [Measurements](docs/benchmarks.md).
+- **It does not replace a linter's rules about style.** Stylelint has many, and finds almost as many
+  [mistakes in values](docs/evaluation.md).
+- **It is new.** It has no users to learn from, and whether its findings help more than they annoy has not been tested with
+  real teams.
 
 ## What is ready
 
@@ -232,6 +250,7 @@ that is tested.
 | --- | --- |
 | The compiler and all commands above | Work. Tested in Chromium, Firefox and WebKit, also with random styles and pages |
 | Plain HTML, React, Next.js, Vue, Svelte, SolidJS, SibuJS, Astro, Angular | Tested with an example each, in the same browsers |
+| webpack, Rspack, esbuild, PostCSS | Tested with one page, built for production, in the same browsers |
 | Nuxt, SvelteKit, SolidJS 2 | Not tested |
 | [Playground](https://hexplus.github.io/ubis/) | Works in the three browsers, for one stylesheet and one page |
 | Vite plugin, VS Code extension | Work, built from this repository |
@@ -241,38 +260,21 @@ that is tested.
 
 [docs/status.md](docs/status.md) has the versions, the known limits and what comes next.
 
-## Where it makes sense
-
-- **Design systems and component libraries.** Buttons, cards and forms with variants, used from more than one
-  framework or from none. This is what Ubis is made for.
-- **Applications where styles get in each other's way.** Combining components becomes something you write down,
-  and what they disagree about is reported.
-- **CSS written by coding agents.** An agent does not see the page. `ubis check` and `ubis explain` give it
-  answers from the source, also as JSON. [llms.txt](llms.txt) tells it how to write recipes.
-- **CSS that nobody dares to change.** `ubis explain` shows what a declaration competes with, and changes nothing.
-
-## When not to use it
-
-- **You want a mature tool.** Ubis is new and unpublished, and has no ecosystem or users to learn from. Whether
-  its conflict reports help more than they annoy has not been tested with real teams.
-- **You want smaller CSS.** Safe rewrites save under 0.05% on Bootstrap and Bulma, and what you never use stays
-  in the output unless you set [`prune`](docs/language.md#leaving-out-what-is-unused).
-  [Measurements](docs/benchmarks.md).
-- **You like utility classes.** Ubis has none. You name things and write CSS.
-- **The project is small.** For a few pages, or components without variants, plain CSS is enough.
-- **Class names come from a CMS or a database.** They work, but Ubis cannot check them, and `prune` cannot see them.
-- **You need certainty about everything.** Styles from scripts, inline styles and stylesheets that were not given
-  to Ubis can be outside what it knows. Where it cannot tell, it says so.
-
 ## Documentation
 
-| | |
+| Question | |
 | --- | --- |
-| Use | [Language and settings](docs/language.md), [`explain`](docs/explain.md), [diagnostics](docs/diagnostics.md), [editors](docs/editors.md), [migrating a project](docs/migration.md) |
-| State | [Status and limits](docs/status.md), [measurements](docs/benchmarks.md), [releasing](docs/releasing.md) |
-| How it works | [Cascade model](docs/cascade-model.md), [safety model](docs/safety-model.md), [prior art](docs/prior-art.md) |
-| For agents | [llms.txt](llms.txt) to use Ubis, [AGENTS.md](AGENTS.md) to work on it |
-| Decisions | [Rust](docs/adr/0001-rust.md), [small kernel](docs/adr/0002-kernel.md), [conditions without specificity](docs/adr/0003-zero-specificity-conditions.md), [variants as classes](docs/adr/0004-variants-as-classes.md), [variants of slots](docs/adr/0005-slot-variants.md), [pruning](docs/adr/0006-pruning.md), [splitting](docs/adr/0007-splitting.md), [playground](docs/adr/0008-playground.md) |
+| How do I find problems in CSS that I have? | [Checking](docs/checking.md), [all diagnostics](docs/diagnostics.md) |
+| How do I correct them? | [Correcting](docs/corrections.md), [renaming](docs/renaming.md) |
+| Why does this element look like that? | [`explain`](docs/explain.md) |
+| How do I add Ubis to a project? | [Integration](docs/integration.md), [editors](docs/editors.md), [AI agents](docs/agents.md) |
+| How do I keep changes from breaking things? | [Only new findings](docs/checking.md#only-what-is-new), [impact](docs/impact.md), [verifying](docs/verifying.md) |
+| What do recipes add? | [Language and settings](docs/language.md), [moving a component](docs/migration.md) |
+| How far can I trust it? | [What the answers mean](docs/confidence.md), [evaluation](docs/evaluation.md), [status and limits](docs/status.md), [compatibility](docs/audit/COMPATIBILITY_MATRIX.md), [measurements](docs/benchmarks.md) |
+| How does it work? | [Architecture](docs/architecture.md), [cascade model](docs/cascade-model.md), [safety model](docs/safety-model.md), [decisions](docs/adr) |
+| Where is it going? | [Vision](docs/vision.md), [plan](docs/audit/IMPLEMENTATION_PLAN.md), [open work](docs/audit/IMPLEMENTATION_TRACKER.md), [prior art](docs/prior-art.md), [releasing](docs/releasing.md) |
+
+To work on Ubis, read [AGENTS.md](AGENTS.md). [llms.txt](llms.txt) tells an agent how to use it.
 
 ## Development
 
@@ -285,7 +287,7 @@ The browser tests compare what Ubis claims with real browsers. They need Node 22
 ```sh
 rustup target add wasm32-wasip1    # for the playground
 cargo build --release && cargo build --release -p ubis-cli --example oracle
-for d in react-vite vite-frameworks next astro angular; do (cd examples/$d && npm ci); done
+for d in react-vite vite-frameworks next astro angular bundlers; do (cd examples/$d && npm ci); done
 cd tests/browser && npm ci && npx playwright install && npm test
 ```
 

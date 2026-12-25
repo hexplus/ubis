@@ -135,8 +135,8 @@ impl<'a> Lexer<'a> {
                 Kind::Number
             }
             c if word(c) || c == '#' => {
-                self.at = run(start + 1, |c| c.is_alphanumeric() || c == '_' || c == '$')
-                    .max(start + c.len_utf8());
+                let rest = start + c.len_utf8();
+                self.at = run(rest, |c| c.is_alphanumeric() || c == '_' || c == '$');
                 Kind::Word
             }
             '\'' if self.apostrophe() => {
@@ -299,7 +299,8 @@ pub(super) fn group(src: &str, open: usize) -> Option<Vec<Token>> {
             return None;
         }
         if lexer.open.is_empty() {
-            return Some(out);
+            // Broken code can have something else here than a bracket.
+            return (out[0].kind == Kind::Open).then_some(out);
         }
     }
 }

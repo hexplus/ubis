@@ -21,7 +21,7 @@ export function oracle(questions) {
 }
 
 export function ubis(args, cwd = root) {
-  return execFileSync(`${root}target/release/ubis${exe}`, args, { cwd, encoding: "utf8" });
+  return execFileSync(`${root}target/release/ubis${exe}`, args, { cwd, encoding: "utf8", maxBuffer: 1 << 28 });
 }
 
 export const sh = promisify(exec);

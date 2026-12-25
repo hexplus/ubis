@@ -1,4 +1,4 @@
-// Starts `ubis lsp` and leaves everything about recipes to it. What is
+// Starts `ubis lsp` and leaves everything about names and findings to it. What is
 // ordinary CSS in a .ubis.css file goes to the library that VS Code's own CSS
 // support uses, which is shown the file as plain CSS, all positions unchanged.
 const { execFile } = require("node:child_process");
@@ -20,7 +20,8 @@ exports.activate = async (context) => {
   const restart = () => (turn = turn.then(start, start));
   context.subscriptions.push(
     vscode.commands.registerCommand("ubis.restart", restart),
-    vscode.workspace.onDidChangeConfiguration((e) => e.affectsConfiguration("ubis.path") && restart()),
+    vscode.workspace.onDidChangeConfiguration((e) =>
+      ["ubis.path", "ubis.ordinaryCss"].some((s) => e.affectsConfiguration(s)) && restart()),
     vscode.languages.registerColorProvider({ language: "ubis", scheme: "file" }, colors),
   );
   await restart();
@@ -45,8 +46,10 @@ async function start() {
       .then((picked) => picked && vscode.commands.executeCommand("workbench.action.openSettings", "ubis.path"));
     return;
   }
+  const ordinary = vscode.workspace.getConfiguration("ubis").get("ordinaryCss");
   client = new LanguageClient("ubis", "Ubis", { command, args: ["lsp"], options: { cwd } }, {
-    documentSelector: ["ubis", ...markup].map((language) => ({ language, scheme: "file" })),
+    initializationOptions: { ordinaryCss: ordinary },
+    documentSelector: ["ubis", ...(ordinary ? ["css"] : []), ...markup].map((language) => ({ language, scheme: "file" })),
     middleware: {
       async provideCompletionItem(document, position, trigger, token, next) {
         const ours = await next(document, position, trigger, token);

@@ -84,6 +84,34 @@ const tests = {
     assert.deepEqual(colors.map((c) => document.getText(c.range)), ["#123456", "red"]);
   },
 
+  async "ordinary CSS is checked, and names are renamed everywhere"() {
+    const { document } = await open("plain/a.css");
+    const mine = () => vscode.languages.getDiagnostics(document.uri).filter((d) => d.source === "ubis");
+    const [found] = await until("a finding", () => mine().length && mine());
+    assert.equal(document.getText(found.range), "colr");
+    const at = new vscode.Position(0, 2);
+    const hover = await run("vscode.executeHoverProvider", document.uri, at);
+    assert.match(hover.flatMap((h) => h.contents).map((c) => c.value).join(), /used in 1 place/);
+    const places = await run("vscode.executeReferenceProvider", document.uri, at);
+    const files = new Set(places.map((p) => p.uri.path.split("/").pop()));
+    assert.deepEqual([...files].sort(), ["a.css", "y.html"]);
+    const edit = await run("vscode.executeDocumentRenameProvider", document.uri, at, "panel");
+    assert.equal(edit.size, 2, "also in the markup, and not only what VS Code knows of one file");
+    assert(await vscode.workspace.applyEdit(edit));
+    const page = await open("plain/y.html");
+    assert.equal(page.document.getText().trim(), '<p class="panel">');
+    assert.match(document.getText(), /^\.panel/);
+    for (const file of ["plain/y.html", "plain/a.css"]) {
+      await open(file);
+      await run("workbench.action.files.revert");
+    }
+    await open("plain/a.css");
+    const again = await until("the finding as it was", () => mine().find((d) => document.getText(d.range) === "colr"));
+    const fix = (await run("vscode.executeCodeActionProvider", document.uri, again.range)).find((f) => f.title === "Change to `color`");
+    assert(await vscode.workspace.applyEdit(fix.edit));
+    await until("no findings", () => mine().length === 0);
+  },
+
   async "nothing else is reported"() {
     await until("no findings", () => vscode.languages.getDiagnostics().every(([, l]) => l.length === 0));
   },

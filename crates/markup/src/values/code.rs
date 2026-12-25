@@ -6,7 +6,7 @@
 //! only find more meanings than there are.
 
 use super::lexer::*;
-use crate::markup::{Given, attributes, braces, script};
+use crate::scan::{Given, attributes, braces, script};
 use std::collections::HashMap;
 use ubis_analysis::Source;
 use ubis_syntax::Span;
@@ -339,9 +339,9 @@ fn markup(
     let svelte = language == Language::Svelte;
     let mut i = 0;
     while i < b.len() {
-        let rest = &src[i..];
-        if rest.starts_with("<!--") {
-            i += rest.find("-->")? + 3;
+        // `i` can be inside of a character, where `src` cannot be cut.
+        if b[i..].starts_with(b"<!--") {
+            i += src[i..].find("-->")? + 3;
         } else if b[i] == b'<' && b.get(i + 1).is_some_and(u8::is_ascii_alphabetic) {
             let tag = attributes(src, i + 1)?;
             let name = tag.name.of(src);
@@ -375,8 +375,8 @@ fn markup(
             }
         } else if svelte && b[i] == b'{' {
             i = block(src, i, out)?;
-        } else if !svelte && rest.starts_with("{{") {
-            let end = i + rest.find("}}")?;
+        } else if !svelte && b[i..].starts_with(b"{{") {
+            let end = i + src[i..].find("}}")?;
             out.regions.push(Region {
                 span: Span::new(i + 2, end),
                 head: Head::Code,

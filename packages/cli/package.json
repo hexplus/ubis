@@ -2,7 +2,7 @@
   "name": "ubis-cli",
   "version": "0.1.0",
   "private": true,
-  "description": "The ubis CSS compiler and analyzer, as a prebuilt program",
+  "description": "Finds, explains, corrects and verifies CSS in any project: the command ubis, as a prebuilt program",
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/hexplus/ubis.git", "directory": "packages/cli" },
   "homepage": "https://github.com/hexplus/ubis#readme",

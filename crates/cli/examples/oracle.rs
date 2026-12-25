@@ -4,21 +4,24 @@
 //! Input: a JSON array of `{"a": selector, "b": selector}`,
 //! `{"css": stylesheet}`, `{"html": document}`, `{"page": document, "ask":
 //! [selector]}`, `{"page": document, "select": selector, "files": {name: css},
-//! "properties": [name], …}` or `{"ubis": stylesheet, "scripts": {path: text}}`.
+//! "properties": [name], …}`, `{"old": stylesheet, "new": stylesheet}`,
+//! `{"judge": stylesheet}` or `{"ubis": stylesheet, "scripts": {path: text}}`.
 //! Output: a JSON array of answers.
 
 use serde_json::{Value, json};
 use std::cmp::Ordering;
 use std::io::{Read, stdin};
-use ubis_analysis::Source;
 use ubis_analysis::explain::{Applies, explain_in, queried_styles};
 use ubis_analysis::imports::link;
 use ubis_analysis::ir::{build, build_linked};
 use ubis_analysis::page::Page;
+use ubis_analysis::same::differences;
+use ubis_analysis::validity;
+use ubis_analysis::{Confidence, Diagnostic, Severity, Source};
 use ubis_cascade::selector::{Witness, intersect};
 use ubis_compiler::{Options, Prune, compile};
 use ubis_optimizer::optimize;
-use ubis_syntax::{Environment, parse, selector::parse_list};
+use ubis_syntax::{Environment, LineIndex, parse, selector::parse_list};
 
 fn main() {
     let mut text = String::new();
@@ -90,9 +93,33 @@ fn answer(q: &Value) -> Value {
     if let Some(html) = q["page"].as_str() {
         return page(q, html);
     }
+    if let (Some(old), Some(new)) = (q["old"].as_str(), q["new"].as_str()) {
+        let one = |text: &str| {
+            let source = Source {
+                path: "x.css".into(),
+                text: text.into(),
+            };
+            link(vec![source], &|_, _| None)
+        };
+        let found = differences(&one(old), &one(new));
+        return json!({ "same": found.is_ok_and(|l| l.is_empty()) });
+    }
     if let Some(css) = q["css"].as_str() {
         let o = optimize(css);
         return json!({ "css": o.css, "rewrites": o.records.len(), "rejected": o.rejected.is_some() });
+    }
+    if let Some(css) = q["judge"].as_str() {
+        let mut found = Vec::new();
+        validity::check(0, css, &parse(css), &[], &mut found);
+        let line = LineIndex::new(css);
+        let show = |d: &Diagnostic| {
+            let lines = d.labels.iter().map(|l| line.locate(css, l.span.start).0);
+            json!({
+                "code": d.code, "lines": lines.collect::<Vec<_>>(), "message": d.message, "notes": d.notes,
+                "sure": d.confidence == Confidence::Proven, "planned": d.severity == Severity::Info,
+            })
+        };
+        return json!(found.iter().map(show).collect::<Vec<_>>());
     }
     if let Some(html) = q["html"].as_str() {
         return match Page::read(html) {

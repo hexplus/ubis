@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 ubis-analysis.workspace = true
 ubis-cascade.workspace = true
+ubis-markup.workspace = true
 ubis-syntax.workspace = true
 serde_json.workspace = true
 

@@ -848,3 +848,15 @@ fn text_between_tags() {
         "<script>const list = [x]</script>{#each list as tone}<b class='btn {tone}'>it's</b>{/each}<i/>"
     ));
 }
+
+#[test]
+fn letters_of_several_bytes_between_tags() {
+    for name in ["a.svelte", "a.vue", "a.html", "a.astro"] {
+        read(&[(name, "\u{202e} \u{1f980}<b class='btn danger'>é</b>ü {x} ü")]);
+    }
+    all(
+        "a.tsx",
+        true,
+        &["const tone = 'danger'; const été = tone; <b className={`btn ${été}`}>é</b>"],
+    );
+}

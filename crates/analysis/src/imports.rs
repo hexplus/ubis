@@ -2,7 +2,7 @@
 
 use crate::diagnostic::Source;
 use std::collections::{BTreeMap, HashMap};
-use ubis_syntax::{Item, Kind, Sheet, lex, parse};
+use ubis_syntax::{Item, Kind, Sheet, lex, normalize, parse};
 
 /// More files than any site has, so that a loop of names ends.
 const MAX_FILES: usize = 1000;
@@ -166,6 +166,21 @@ impl Import {
             import.media = prelude[t.span.start..].trim().to_string();
         }
         Some(import)
+    }
+
+    /// What is around the styles that it brings.
+    pub fn around(&self) -> String {
+        let mut out = String::new();
+        if !self.media.is_empty() {
+            out += &format!("@media {} {{ ", normalize(&self.media));
+        }
+        if let Some(test) = &self.supports {
+            out += &format!("@supports {} {{ ", normalize(test));
+        }
+        if let Some(name) = &self.layer {
+            out += &format!("@layer {name} {{ ");
+        }
+        out
     }
 }
 

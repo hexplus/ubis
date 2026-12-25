@@ -2,11 +2,24 @@
 //! reading files, and what follows from both.
 
 mod config;
+pub mod discover;
+pub mod doctor;
 pub mod files;
+pub mod fix;
+pub mod impact;
+pub mod index;
+pub mod known;
+pub mod modules;
+pub mod origins;
+pub mod page;
+pub mod site;
+pub mod verify;
 
 pub use config::Config;
 
 use std::path::{Path, PathBuf};
+use ubis_analysis::imports::link;
+use ubis_analysis::suppress::apply;
 use ubis_analysis::{Diagnostic, Source};
 use ubis_compiler::{
     Compilation, Options, Prune, Stylesheets, check_markup, check_split, load_imports,
@@ -56,12 +69,7 @@ impl Settings {
             .chain([root])
             .filter_map(full)
             .collect();
-        let mut sources = files::read_all(&c.input, &[".ubis.css"])?;
-        for s in &mut sources {
-            if let Some(text) = unsaved(Path::new(&s.path)) {
-                s.text = text;
-            }
-        }
+        let sources = files::read_all_or(&c.input, &[".ubis.css"], unsaved)?;
         let sources = load_imports(sources, &|path| {
             let at = full(path)?;
             allowed.iter().any(|a| at.starts_with(a)).then_some(())?;
@@ -102,6 +110,7 @@ impl Settings {
                 flat_slots: false,
                 prune,
                 split: c.split,
+                severity: c.severity,
             },
             out_dir,
             markup: c.markup,
@@ -111,14 +120,27 @@ impl Settings {
     }
 
     /// Findings about the class strings in `files`, whose positions count on
-    /// from the sources.
+    /// from the sources, and how many of them comments leave out.
     pub fn check_markup(
         &self,
         c: &Compilation,
         files: &[Source],
+    ) -> Result<(Vec<Diagnostic>, usize), String> {
+        let first = self.sources.len();
+        let mut out = self.judge_markup(c, files, first)?;
+        let ignored = apply(&mut out, files, first, &self.options.severity, false, true);
+        Ok((out, ignored))
+    }
+
+    /// All findings about markup, the positions of which count from `first`.
+    fn judge_markup(
+        &self,
+        c: &Compilation,
+        files: &[Source],
+        first: usize,
     ) -> Result<Vec<Diagnostic>, String> {
         let external = match &self.external_css {
-            Some(paths) => files::read_all(paths, &[".css"])?,
+            Some(paths) => link(files::read_all(paths, &[".css"])?, &files::imported).sources,
             None => Vec::new(),
         };
         let mut css = vec![c.css.as_str()];
@@ -127,7 +149,6 @@ impl Settings {
             css,
             complete: self.external_css.is_some(),
         };
-        let first = self.sources.len();
         let mut out = check_markup(&c.model, &c.names, &sheets, files, first);
         out.extend(check_split(c, files, first));
         Ok(out)

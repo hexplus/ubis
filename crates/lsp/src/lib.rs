@@ -6,22 +6,25 @@
 //! the same.
 
 mod features;
+mod names;
 mod place;
 mod shape;
+mod sites;
 
 use features::{Kind, Symbol, Target, View};
 use place::{key, offset, path, range, uri};
 use serde_json::{Value, json};
+use sites::{Folder, Open};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{BufRead, Read, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
-use ubis_analysis::{Diagnostic, Severity, Source};
+use ubis_analysis::{Diagnostic, Edit, Label, Severity, Source};
 use ubis_compiler::{Compilation, MARKUP, compile};
-use ubis_project::{Config, Settings, files};
-use ubis_syntax::Span;
+use ubis_project::index::{Index, Place};
+use ubis_project::{Config, Settings, files, fix::removal};
 
 const CONFIG: &str = "ubis.config.json";
 const DOCS: &str = "https://github.com/hexplus/ubis/blob/main/docs/diagnostics.md";
@@ -29,6 +32,8 @@ const DOCS: &str = "https://github.com/hexplus/ubis/blob/main/docs/diagnostics.m
 const PAUSE: Duration = Duration::from_millis(120);
 /// A check that takes longer than this is not repeated before answering.
 const QUICK: Duration = Duration::from_millis(60);
+/// Findings that are shown for one file.
+const MOST: usize = 1000;
 
 /// Serve until the editor says `exit` or closes the input.
 pub fn run() -> Result<(), String> {
@@ -44,7 +49,8 @@ pub fn run() -> Result<(), String> {
     let mut server = Server::default();
     loop {
         let next = if server.stale {
-            receive.recv_timeout(PAUSE)
+            // Not again and again while somebody types, if it takes long.
+            receive.recv_timeout(PAUSE.max(server.last_took / 2))
         } else {
             receive.recv().map_err(|_| RecvTimeoutError::Disconnected)
         };
@@ -92,6 +98,20 @@ fn notify(method: &str, params: Value) {
     send(&json!({ "jsonrpc": "2.0", "method": method, "params": params }));
 }
 
+/// A name in an open file.
+struct Named {
+    symbol: ubis_project::index::Symbol,
+    range: Value,
+    text: String,
+    /// The folder, with a slash.
+    prefix: String,
+}
+
+fn address(known: &HashMap<String, String>, s: &Source) -> String {
+    let path = Path::new(&s.path);
+    known.get(&key(path)).cloned().unwrap_or_else(|| uri(path))
+}
+
 struct Document {
     uri: String,
     path: PathBuf,
@@ -101,8 +121,13 @@ struct Document {
 }
 
 impl Document {
+    /// Not a file with recipes.
     fn markup(&self) -> bool {
         !self.path.to_string_lossy().ends_with(".ubis.css")
+    }
+
+    fn css(&self) -> bool {
+        self.path.to_string_lossy().ends_with(".css")
     }
 }
 
@@ -121,7 +146,7 @@ struct Project {
 
 #[derive(Default)]
 struct Server {
-    folders: Vec<PathBuf>,
+    folders: Vec<Folder>,
     projects: Vec<Project>,
     documents: BTreeMap<String, Document>,
     /// Something changed since the last check.
@@ -130,6 +155,10 @@ struct Server {
     /// Addresses with findings that the editor shows.
     published: HashSet<String>,
     registers: bool,
+    /// The editor can ask about some of the changes of a renaming.
+    annotates: bool,
+    /// The editor wants nothing about ordinary CSS.
+    recipes_only: bool,
 }
 
 impl Server {
@@ -143,13 +172,20 @@ impl Server {
         if method.is_empty() {
             return; // an answer to us
         }
-        if self.stale && self.last_took < QUICK && p["textDocument"].is_object() {
+        if self.stale
+            && p["textDocument"].is_object()
+            && (self.last_took < QUICK || self.first_time(p))
+        {
             self.refresh();
         }
         // A bug in one answer must not take the others along.
         let answer = catch_unwind(AssertUnwindSafe(|| self.request(method, p)));
         send(&match answer {
-            Ok(Some(result)) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+            Ok(Some(Ok(result))) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+            // Such as a name that exists already.
+            Ok(Some(Err(why))) => json!({ "jsonrpc": "2.0", "id": id, "error": {
+                "code": -32803, "message": why,
+            }}),
             Ok(None) => json!({ "jsonrpc": "2.0", "id": id, "error": {
                 "code": -32601, "message": format!("`{method}` is not supported"),
             }}),
@@ -165,10 +201,14 @@ impl Server {
         match method {
             "initialized" => {
                 if self.registers {
-                    let watchers: Vec<_> = ["**/*.css", &format!("**/{CONFIG}")]
-                        .iter()
-                        .map(|g| json!({ "globPattern": g }))
-                        .collect();
+                    let watchers: Vec<_> = [
+                        "**/*.css",
+                        "**/*.{html,htm,jsx,tsx,js,mjs,ts,vue,svelte,astro}",
+                        &format!("**/{CONFIG}"),
+                    ]
+                    .iter()
+                    .map(|g| json!({ "globPattern": g }))
+                    .collect();
                     send(&json!({
                         "jsonrpc": "2.0", "id": "watch", "method": "client/registerCapability",
                         "params": { "registrations": [{
@@ -180,13 +220,16 @@ impl Server {
             }
             "textDocument/didOpen" => {
                 let Some(path) = path(address) else { return };
-                let document = Document {
+                let mut document = Document {
                     uri: address.into(),
                     text: doc["text"].as_str().unwrap_or("").into(),
                     project: None,
                     path,
                 };
-                self.documents.insert(key(&document.path), document);
+                let k = key(&document.path);
+                // Questions can come before the next check.
+                document.project = owner(&self.projects, &k, &document);
+                self.documents.insert(k, document);
                 self.touch();
             }
             "textDocument/didChange" => {
@@ -206,6 +249,7 @@ impl Server {
                             x.dirty |= x.has(&k);
                         }
                     }
+                    self.folders.iter_mut().for_each(Folder::changed);
                     self.stale = true;
                 }
             }
@@ -215,13 +259,17 @@ impl Server {
                     self.touch();
                 }
             }
-            "textDocument/didSave" => self.touch(),
+            "textDocument/didSave" => {
+                self.folders.iter_mut().for_each(Folder::touch);
+                self.touch();
+            }
             "workspace/didChangeWatchedFiles" => {
                 let changes = p["changes"].as_array().into_iter().flatten();
                 let mut uris = changes.filter_map(|c| c["uri"].as_str());
                 if uris.any(|u| u.ends_with(CONFIG)) {
                     self.discover();
                 }
+                self.folders.iter_mut().for_each(Folder::touch);
                 self.touch();
             }
             "workspace/didChangeWorkspaceFolders" => {
@@ -230,8 +278,9 @@ impl Server {
                     all.filter_map(|f| path(f["uri"].as_str()?)).collect()
                 };
                 let gone = list(&p["event"]["removed"]);
-                self.folders.retain(|f| !gone.contains(f));
-                self.folders.extend(list(&p["event"]["added"]));
+                self.folders.retain(|f| !gone.contains(&f.dir));
+                let added = list(&p["event"]["added"]);
+                self.folders.extend(added.into_iter().map(Folder::new));
                 self.discover();
             }
             _ => {}
@@ -240,12 +289,20 @@ impl Server {
 
     fn touch(&mut self) {
         self.projects.iter_mut().for_each(|p| p.dirty = true);
+        self.folders.iter_mut().for_each(Folder::changed);
         self.stale = true;
     }
 
+    /// Is this about a project of which nothing is known yet? It is compiled
+    /// when one of its files is open.
+    fn first_time(&self, p: &Value) -> bool {
+        let project = self.document(p).and_then(|d| self.projects.get(d.project?));
+        project.is_some_and(|p| p.compiled.is_none() && p.problem.is_none())
+    }
+
     /// `None` if there is no such method.
-    fn request(&mut self, method: &str, p: &Value) -> Option<Value> {
-        Some(match method {
+    fn request(&mut self, method: &str, p: &Value) -> Option<Result<Value, String>> {
+        Some(Ok(match method {
             "initialize" => self.initialize(p),
             "shutdown" => Value::Null,
             "textDocument/completion" => self.completion(p).unwrap_or_default(),
@@ -253,23 +310,31 @@ impl Server {
             "textDocument/definition" => self.definition(p).unwrap_or_default(),
             "textDocument/documentSymbol" => self.symbols(p).unwrap_or_default(),
             "textDocument/codeAction" => self.actions(p),
+            "textDocument/references" => self.references(p).unwrap_or_default(),
+            "textDocument/prepareRename" => self.prepare(p).unwrap_or_default(),
+            "textDocument/rename" => return Some(self.rename(p)),
             "ubis/css" => {
                 let css = |d: &Document| (!d.markup()).then(|| shape::as_css(&d.text));
                 json!(self.document(p).and_then(css))
             }
             _ => return None,
-        })
+        }))
     }
 
     fn initialize(&mut self, p: &Value) -> Value {
         let folders = p["workspaceFolders"].as_array();
         let one = p["rootUri"].as_str();
-        self.folders = match folders {
+        let folders: Vec<PathBuf> = match folders {
             Some(l) => l.iter().filter_map(|f| path(f["uri"].as_str()?)).collect(),
             None => one.and_then(path).into_iter().collect(),
         };
+        self.folders = folders.into_iter().map(Folder::new).collect();
         let watch = &p["capabilities"]["workspace"]["didChangeWatchedFiles"];
         self.registers = watch["dynamicRegistration"] == true;
+        let edits = &p["capabilities"]["workspace"]["workspaceEdit"];
+        self.recipes_only = p["initializationOptions"]["ordinaryCss"] == false;
+        self.annotates =
+            edits["documentChanges"] == true && edits["changeAnnotationSupport"].is_object();
         self.discover();
         json!({
             "serverInfo": { "name": "ubis", "version": env!("CARGO_PKG_VERSION") },
@@ -281,6 +346,8 @@ impl Server {
                 },
                 "hoverProvider": true,
                 "definitionProvider": true,
+                "referencesProvider": true,
+                "renameProvider": { "prepareProvider": true },
                 "documentSymbolProvider": true,
                 "codeActionProvider": { "codeActionKinds": ["quickfix"] },
                 "workspace": { "workspaceFolders": {
@@ -294,8 +361,8 @@ impl Server {
     fn discover(&mut self) {
         let mut old = std::mem::take(&mut self.projects);
         for f in &self.folders {
-            for config in files::find(f, CONFIG) {
-                let dir = config.parent().unwrap_or(f).to_path_buf();
+            for config in files::find(&f.dir, CONFIG) {
+                let dir = config.parent().unwrap_or(&f.dir).to_path_buf();
                 if self.projects.iter().any(|p| p.dir == dir) {
                     continue; // folders can contain each other
                 }
@@ -375,7 +442,7 @@ impl Server {
                         })
                         .collect();
                     match s.check_markup(c, &markup) {
-                        Ok(more) => diagnostics.extend(more),
+                        Ok((more, _)) => diagnostics.extend(more),
                         Err(e) => problem = problem.or(Some(e)),
                     }
                     sources.extend(markup);
@@ -402,6 +469,9 @@ impl Server {
                 found.entry(at).or_insert(list);
             }
         }
+        if !self.recipes_only {
+            self.ordinary(&mut found);
+        }
         found.retain(|_, l| !l.is_empty());
         for gone in self.published.iter().filter(|u| !found.contains_key(*u)) {
             notify(
@@ -415,6 +485,75 @@ impl Server {
                 "textDocument/publishDiagnostics",
                 json!({ "uri": at, "diagnostics": list }),
             );
+        }
+    }
+
+    /// Adds what is found in the open files that are not about recipes.
+    fn ordinary(&mut self, found: &mut BTreeMap<String, Vec<Value>>) {
+        let plain = self.documents.iter().filter(|(_, d)| d.markup());
+        let open: HashMap<String, (PathBuf, String)> = plain
+            .map(|(k, d)| (k.clone(), (d.path.clone(), d.text.clone())))
+            .collect();
+        let mut done: HashSet<&String> = HashSet::new();
+        for f in &mut self.folders {
+            let ours = |d: &Document| within(&d.path, &f.dir);
+            if !open.keys().any(|k| ours(&self.documents[k])) {
+                continue;
+            }
+            // A file is in one folder; one inside of another has its own.
+            let site = catch_unwind(AssertUnwindSafe(|| f.check(&open)));
+            let Ok(Ok(site)) = site else { continue };
+            let prefix = format!("{}/", files::display(&f.dir));
+            let mut address = |s: &Source| {
+                let path = Path::new(&s.path);
+                let known = self.documents.get(&key(path));
+                known.map_or_else(|| uri(path), |d| d.uri.clone())
+            };
+            let mut seen: HashMap<&String, Vec<Value>> = HashMap::new();
+            for d in &site.diagnostics {
+                // Projects speak of recipes, with their own settings.
+                let recipes = ["UB1", "UB2", "UB4"].iter().any(|c| d.code.starts_with(c));
+                if recipes {
+                    continue;
+                }
+                let of = |l: &Label| {
+                    let k = key(Path::new(&site.sources[l.source].path));
+                    open.get_key_value(&k).map(|(k, _)| k)
+                };
+                // Each place is one of its own here.
+                let mut left = MOST;
+                let mut wanted = |l: &Label| {
+                    let fine = left > 0 && of(l).is_some();
+                    left -= usize::from(fine);
+                    fine
+                };
+                d.each(&mut wanted, &mut |one| {
+                    let list = of(&one.labels[0]).map(|k| seen.entry(k).or_default());
+                    let Some(list) = list.filter(|l| l.len() < MOST) else {
+                        return;
+                    };
+                    let mut shown = diagnostic(one, &site.sources, &mut address);
+                    let message = shown["message"].as_str().unwrap_or("");
+                    shown["message"] = json!(message.replace(&prefix, ""));
+                    if d.severity == Severity::Info {
+                        shown["severity"] = json!(4); // `ubis check` only counts them
+                    }
+                    list.push(shown);
+                });
+            }
+            for (k, list) in seen {
+                if !done.insert(k) {
+                    continue;
+                }
+                let all = found.entry(self.documents[k].uri.clone()).or_default();
+                let same =
+                    |a: &Value, b: &Value| a["code"] == b["code"] && a["range"] == b["range"];
+                let list: Vec<Value> = list
+                    .into_iter()
+                    .filter(|d| !all.iter().any(|a| same(a, d)))
+                    .collect();
+                all.extend(list);
+            }
         }
     }
 
@@ -482,7 +621,92 @@ impl Server {
         Some(json!(items))
     }
 
-    fn hover(&self, p: &Value) -> Option<Value> {
+    /// What the name under the cursor is, where it stands, and the names of
+    /// the folder.
+    fn name(&mut self, p: &Value) -> Option<(Named, &Index)> {
+        if self.recipes_only {
+            return None;
+        }
+        let d = self.document(p)?;
+        let at = &p["position"];
+        let (line, character) = (at["line"].as_u64()?, at["character"].as_u64()?);
+        let at = offset(&d.text, line as usize, character as usize);
+        let (path, text) = (d.path.clone(), d.text.clone());
+        let all: Open = self
+            .documents
+            .iter()
+            .map(|(k, d)| (k.clone(), (d.path.clone(), d.text.clone())))
+            .collect();
+        let folders = self.folders.iter_mut();
+        let folder = folders
+            .filter(|f| within(&path, &f.dir))
+            .max_by_key(|f| f.dir.as_os_str().len())?;
+        let prefix = format!("{}/", files::display(&folder.dir));
+        let index = folder.index(&all)?;
+        let source = index
+            .sources
+            .iter()
+            .position(|s| key(Path::new(&s.path)) == key(&path))?;
+        let (symbol, span) = index.at(source, at)?;
+        let named = Named {
+            symbol,
+            range: range(&text, span),
+            text: span.of(&text).to_string(),
+            prefix,
+        };
+        Some((named, index))
+    }
+
+    /// The addresses as the editor writes them.
+    fn addresses(&self) -> HashMap<String, String> {
+        let all = self.documents.iter();
+        all.map(|(k, d)| (k.clone(), d.uri.clone())).collect()
+    }
+
+    fn references(&mut self, p: &Value) -> Option<Value> {
+        let known = self.addresses();
+        let all = p["context"]["includeDeclaration"] != false;
+        let (n, index) = self.name(p)?;
+        let wanted = |x: &Place| (all || !x.definition) && !x.partial();
+        let list = names::locations(index, &n.symbol, &wanted, &|s| address(&known, s));
+        Some(json!(list))
+    }
+
+    fn prepare(&mut self, p: &Value) -> Option<Value> {
+        let (n, _) = self.name(p)?;
+        Some(json!({ "range": n.range, "placeholder": n.text }))
+    }
+
+    fn rename(&mut self, p: &Value) -> Result<Value, String> {
+        let known = self.addresses();
+        let annotates = self.annotates;
+        let new = p["newName"].as_str().unwrap_or("");
+        let Some((n, index)) = self.name(p) else {
+            return Err("there is no class, ID, custom property or animation here".into());
+        };
+        let to = |m: String| m.replace(&n.prefix, "");
+        let r = index.rename(&n.symbol, new).map_err(to)?;
+        let address = |s: &Source| address(&known, s);
+        let (edit, said) = names::edit(index, &n.symbol, r, annotates, &n.prefix, &address);
+        if let Some(m) = said {
+            notify("window/showMessage", json!({ "type": 2, "message": to(m) }));
+        }
+        Ok(edit)
+    }
+
+    fn hover(&mut self, p: &Value) -> Option<Value> {
+        if let Some(known) = self.about_recipes(p) {
+            return Some(known);
+        }
+        let (n, index) = self.name(p)?;
+        let text = names::hover(index, &n.symbol, &n.prefix)?;
+        Some(json!({
+            "contents": { "kind": "markdown", "value": text },
+            "range": n.range,
+        }))
+    }
+
+    fn about_recipes(&self, p: &Value) -> Option<Value> {
         let (d, v, at) = self.cursor(p)?;
         let (text, span) = features::hover(&v, &d.text, at, d.markup())?;
         Some(json!({
@@ -491,7 +715,19 @@ impl Server {
         }))
     }
 
-    fn definition(&self, p: &Value) -> Option<Value> {
+    fn definition(&mut self, p: &Value) -> Option<Value> {
+        let recipes = self.of_recipes(p);
+        if recipes.as_ref().is_some_and(|l| !l.is_empty()) {
+            return recipes.map(|l| json!(l));
+        }
+        let known = self.addresses();
+        let (n, index) = self.name(p)?;
+        let wanted = |x: &Place| x.definition;
+        let list = names::locations(index, &n.symbol, &wanted, &|s| address(&known, s));
+        Some(json!(list))
+    }
+
+    fn of_recipes(&self, p: &Value) -> Option<Vec<Value>> {
         let (d, v, at) = self.cursor(p)?;
         let dir = d.path.parent().unwrap_or(Path::new(""));
         let targets = features::definition(&v, &d.text, at, d.markup(), dir);
@@ -512,7 +748,7 @@ impl Server {
                 }
             })
             .collect();
-        Some(json!(list))
+        Some(list)
     }
 
     fn symbols(&self, p: &Value) -> Option<Value> {
@@ -541,27 +777,66 @@ impl Server {
         Some(json!(show(&features::symbols(&d.text), &d.text)))
     }
 
-    /// Correct a misspelled name. The finding carries what to put.
+    /// Correct a misspelled name, which the finding carries, or ignore a finding
+    /// with a comment. In markup it depends on the language where one can be.
     fn actions(&self, p: &Value) -> Value {
         let address = &p["textDocument"]["uri"];
-        let mut out = Vec::new();
+        let (mut out, mut ignore) = (Vec::new(), Vec::new());
+        let document = self.document(p).filter(|d| d.css());
         for d in p["context"]["diagnostics"].as_array().into_iter().flatten() {
+            if let (Some(x), Some(code), Some(address)) =
+                (document, d["code"].as_str(), address.as_str())
+                && d["severity"] != 1
+                && !matches!(code, "UB0009" | "UB0010")
+            {
+                let line = d["range"]["start"]["line"].as_u64().unwrap_or(0) as usize;
+                let text = x.text.lines().nth(line).unwrap_or("");
+                let indent = &text[..text.len() - text.trim_start().len()];
+                let at = json!({ "line": line, "character": 0 });
+                let comment = format!("{indent}/* ubis-ignore {code}: reason */\n");
+                let mut edit = json!({ "changes": {} });
+                edit["changes"][address] =
+                    json!([{ "range": { "start": at, "end": at }, "newText": comment }]);
+                ignore.push(json!({
+                    "title": format!("Ignore {code} here"),
+                    "kind": "quickfix",
+                    "diagnostics": [d],
+                    "edit": edit,
+                }));
+            }
             let fix = &d["data"];
             let (Some(text), true) = (fix["text"].as_str(), fix["range"].is_object()) else {
                 continue;
             };
+            // The finding may be from before the last change.
+            let now = self.document(p).and_then(|x| {
+                let at = |p: &Value| {
+                    let (line, character) = (p["line"].as_u64()?, p["character"].as_u64()?);
+                    Some(offset(&x.text, line as usize, character as usize))
+                };
+                x.text
+                    .get(at(&fix["range"]["start"])?..at(&fix["range"]["end"])?)
+            });
+            if now != fix["old"].as_str() {
+                continue;
+            }
             let mut edit = json!({ "changes": {} });
             if let Some(address) = address.as_str() {
                 edit["changes"][address] = json!([{ "range": fix["range"], "newText": text }]);
             }
             out.push(json!({
-                "title": format!("Change to `{text}`"),
+                "title": if text.is_empty() {
+                    "Remove it".to_string()
+                } else {
+                    format!("Change to `{text}`")
+                },
                 "kind": "quickfix",
                 "diagnostics": [d],
                 "isPreferred": true,
                 "edit": edit,
             }));
         }
+        out.extend(ignore);
         json!(out)
     }
 }
@@ -680,7 +955,7 @@ fn diagnostic(
     let (first, others) = d.labels.split_first().expect("a finding has a place");
     let source = &sources[first.source];
     let mut message = d.message.clone();
-    for n in &d.notes {
+    for n in d.said() {
         message += &format!("\n{n}");
     }
     if let Some(h) = &d.help {
@@ -694,12 +969,21 @@ fn diagnostic(
             json!({ "location": { "uri": address(s), "range": range(&s.text, l.span) }, "message": text })
         })
         .collect();
-    // The misspelled name inside the place, which can be a whole rule.
-    let fix = d.typo.as_ref().and_then(|(wrong, right)| {
-        let at = find_name(first.span.of(&source.text), wrong)?;
-        let start = first.span.start + at;
-        let span = Span::new(start, start + wrong.len());
-        Some(json!({ "range": range(&source.text, span), "text": right }))
+    // Here only; the other places have the same.
+    let fix = d.correction(sources).and_then(|f| {
+        let here = |e: &Edit| {
+            e.source == first.source
+                && first.span.start <= e.span.start
+                && e.span.end <= first.span.end
+        };
+        let e = f.edits.into_iter().find(here)?;
+        let span = if e.text.is_empty() {
+            removal(&source.text, e.span)
+        } else {
+            e.span
+        };
+        let old = span.of(&source.text);
+        Some(json!({ "range": range(&source.text, span), "text": e.text, "old": old }))
     });
     json!({
         "range": range(&source.text, first.span),
@@ -715,12 +999,4 @@ fn diagnostic(
         "relatedInformation": related,
         "data": fix,
     })
-}
-
-/// Position of a name, not as part of a longer one.
-fn find_name(text: &str, name: &str) -> Option<usize> {
-    let part = |c: char| c.is_alphanumeric() || c == '-' || c == '_';
-    text.match_indices(name)
-        .map(|(i, _)| i)
-        .find(|i| !text[..*i].ends_with(part) && !text[i + name.len()..].starts_with(part))
 }

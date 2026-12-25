@@ -1,12 +1,66 @@
 # Ubis
 
-> A CSS compiler and analyzer: a command-line program with a Vite plugin and a VS Code extension. Components are written as recipes in `.ubis.css` files and used as plain classes. Ubis compiles them to ordinary CSS, reports conflicts between components and mistakes in markup, and explains why a declaration wins, for any CSS. Nothing of it has to run in the page.
+> Ubis finds, explains, corrects and verifies CSS in any project, with any framework: a command-line program with a language server and an MCP server. It reads the source and changes nothing without being asked to. Optionally, components with variants are written as recipes in `.ubis.css` files, which it compiles to ordinary CSS.
 
 It is not a CSS framework: it has no ready-made components and no utility classes. It is not published. The program is built from the repository with `cargo install --path crates/cli` (Rust 1.88 or later).
 
 This file is for using Ubis in a project. For work on Ubis itself, read [AGENTS.md](AGENTS.md).
 
-## Set up
+## In any project
+
+Ubis needs no configuration. After every change to styles or markup, run:
+
+```sh
+ubis check --since HEAD    # mistakes that are new; without --since, all of them
+```
+
+It checks CSS, and the classes in HTML, JSX, scripts, Vue, Svelte and Astro. It writes nothing.
+
+- Exit code 0: success. 1: findings that fail the command. 2: wrong usage or unreadable files.
+- Only errors fail it. Use `--strict` to make warnings fail.
+- `--format json` gives output to parse.
+- "(possible)" in a finding means that it depends on something Ubis cannot see.
+- Class strings built at runtime are not checked.
+- For Tailwind, Sass and Less, build first and name the CSS, as in `ubis check . dist/app.css`. If it has a source map, correct the file after `from`, not the generated one.
+
+Optional settings in `ubis.config.json`, for any project:
+
+```json
+{ "browsers": ["chromium", "firefox", "webkit"], "exclude": ["legacy"] }
+```
+
+- `browsers`: report also what one of these does not have (UB0015); on the command line, `--browsers chromium,firefox`. Ubis knows one version of each, not older ones. Write another value before the new one, or use `@supports`.
+- `exclude`: files and directories in which `check` and `fix` report nothing. They are still read, and `ubis rename` changes them. Do not add to it to silence a finding, unless you are asked to.
+
+Other questions:
+
+- `ubis doctor`: says which files of a project are read, which are not, and which built CSS to name
+- `ubis fix --dry-run`: a diff of corrections. Without the option it writes those that change nothing in browsers; `--suggested` adds guesses, such as misspelled names, which do change pages. Files with uncommitted changes are refused
+- `ubis rename .btn .button --dry-run`: a diff that renames a class in styles, markup and scripts; also `#id`, `--property` and `@animation`. Look at every place under "not changed"
+- `ubis impact --gap`: before you change a class, `--property`, `@animation`, file or `FILE:LINE`, lists the rules and the elements in markup that depend on it, and what is not known. `ubis impact --since HEAD` does it for your changes
+- `ubis verify --since HEAD`: after you moved, split or cleaned up CSS, proves that every element gets the same styles, or lists what may differ. `ubis verify old.css new.css` compares two files. "Not proven" does not mean different
+- `ubis mcp`: these questions as tools of the Model Context Protocol, for agents that run no commands. They write nothing
+- `ubis analyze dist/app.css`: a report on any CSS; never changes it
+- `ubis optimize --input app.css --dry-run`: verified rewrites. They save very little
+
+## Asking why a style wins
+
+```sh
+ubis explain --recipe button --variant tone=danger --property color
+ubis explain --css app.css --class btn --property color
+ubis explain --html page.html --select "#save" --property color --state hover --media "width: 800px"
+```
+
+- The first is for a recipe, the others for any CSS. An HTML file leaves the least open. It is the page as the browser shows it in its developer tools, with all end tags; the selector has to match one element.
+- Without a file: `--exact` if the element has no other classes and attributes (`--tag`, `--attr name=value`), and `--parent "div.card"` for each element around it, nearest first, up to `html`.
+- The situation, for all of them: `--state hover` (or `none`), `--media "width: 800px"` (or `"prefers-color-scheme: dark"`, `print`), `--container "width: 400px"` (or `none`), `--supports all` (or `"not display: grid"`). With `--html`, also the state of another element: `--state "#menu:checked"`.
+- `value` in JSON is the value with `var()` replaced, and from which element it is inherited.
+- With `--html`, the page's own `<link>` and `<style>` count, or the files in `--css` if you name some.
+- In JSON, `answer` is `wins`, `unset`, `depends` or `undecided`. The last two mean that something is open: describe more of the situation, and do not guess.
+
+## Recipes: set up
+
+Recipes are optional. This and the next two sections matter only if the project has `.ubis.css` files.
 
 `ubis init` writes `ubis.config.json` and a sample recipe. A typical configuration:
 
@@ -16,7 +70,7 @@ This file is for using Ubis in a project. For work on Ubis itself, read [AGENTS.
 
 `ubis compile` writes `generated/ubis.css`; load it once, like any stylesheet. Never edit the output directory. `externalCss` lists all other stylesheets in use; `[]` says there are none, so that misspelled classes become warnings.
 
-## Writing styles
+## Recipes: writing styles
 
 ```css
 @import "./tokens.ubis.css";
@@ -56,8 +110,9 @@ This file is for using Ubis in a project. For work on Ubis itself, read [AGENTS.
 - A variable that markup or a script sets needs `@property` or a fallback in `var()`.
 - Each recipe name exists once in the project. Imports do not scope names.
 - Other CSS is allowed in the same files and stays as it is.
+- To ignore a warning at one place, put `/* ubis-ignore UB0004: reason */` above it. Errors cannot be ignored. Correct the cause where you can.
 
-## Writing markup
+## Recipes: writing markup
 
 ```html
 <button class="button icon-button danger lg"><i class="button__icon"></i></button>
@@ -69,44 +124,24 @@ This file is for using Ubis in a project. For work on Ubis itself, read [AGENTS.
 - A recipe with `@compose` needs the classes of the composed recipes on the element as well.
 - In JavaScript, `classes("button", { tone: "danger" })` from the generated `recipes.js` returns the class string, with types.
 - With `"prune": true`, write modifiers in full in the source. Do not put them together from pieces, and do not take them from data: what cannot be found can be left out. `"keep": ["button danger"]` lists exceptions.
-
-## Checking your work
-
-Run `ubis check` after every change to styles or markup. It checks the styles, and class strings in the files under `markup`. It writes nothing.
-
-- Exit code 0: success. 1: findings that fail the command. 2: wrong usage or unreadable files.
-- Conflicts between components (UB2102) are warnings. Use `--strict` to make warnings fail.
-- `--format json` gives output to parse.
-- "(possible)" in a finding means that it depends on something Ubis cannot see.
-- Class strings built at runtime are not checked.
-
-## Asking why a style wins
-
-```sh
-ubis explain --recipe button --variant tone=danger --property color
-ubis explain --css app.css --class btn --property color
-ubis explain --css app.css --html page.html --select "#save" --property color --state hover --media "width: 800px"
-```
-
-- The first is for a recipe, the others for any CSS. An HTML file leaves the least open. It is the page as the browser shows it in its developer tools, with all end tags; the selector has to match one element.
-- Without a file: `--exact` if the element has no other classes and attributes (`--tag`, `--attr name=value`), and `--parent "div.card"` for each element around it, nearest first, up to `html`.
-- The situation, for all of them: `--state hover` (or `none`), `--media "width: 800px"` (or `"prefers-color-scheme: dark"`, `print`), `--container "width: 400px"` (or `none`), `--supports all` (or `"not display: grid"`). With `--html`, also the state of another element: `--state "#menu:checked"`.
-- In JSON, `answer` is `wins`, `unset`, `depends` or `undecided`. The last two mean that something is open: describe more of the situation, and do not guess.
-
-## Other commands
-
-- `ubis compile`: writes the CSS, a source map, a manifest and the typed helper. `ubis watch` does it on every change
-- `ubis analyze dist/app.css`: a report on any CSS; never changes it
-- `ubis optimize --input app.css --dry-run`: verified rewrites. They save very little
+- `ubis compile`: writes the CSS, a source map, a manifest and the typed helper. `ubis watch` does it on every change. Conflicts between components (UB2102) are warnings.
 
 ## Docs
 
 - [Language and configuration](docs/language.md): the whole syntax, the emitted CSS, every setting
+- [Checking a project](docs/checking.md): what is read, and what is found
+- [Correcting a project](docs/corrections.md): what `ubis fix` changes, and what it checks
+- [Renaming](docs/renaming.md): what `ubis rename` changes, and what it leaves to you
+- [Impact](docs/impact.md): what `ubis impact` follows, and what it cannot
+- [Verifying](docs/verifying.md): what `ubis verify` proves, and its limits
+- [AI agents and programs](docs/agents.md): a way of working, `ubis mcp`, JSON and exit codes
 - [Diagnostics](docs/diagnostics.md): every code, and how markup is checked
 - [Explain](docs/explain.md): every option, and what the answers mean
 - [Migration](docs/migration.md): moving from CSS Modules or Tailwind
 - [Vite plugin](packages/vite/README.md): options and limits
 - [Editors](docs/editors.md): VS Code extension and language server
+- [Integration](docs/integration.md): editors, CI and builds, step by step
+- [What the answers mean](docs/confidence.md): proven, possible and unknown
 - [Status and limits](docs/status.md): what is tested, and what does not exist
 
 ## Optional

@@ -9,7 +9,7 @@ use crate::manifest::group_file;
 use crate::model::*;
 use crate::names::{Names, escape};
 use crate::{Options, Origin, Pruned, Sheet, urls::rebase};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use ubis_analysis::Source;
 use ubis_syntax::{Item, Kind, LineIndex, Span, lex, selector::parse_list};
@@ -18,6 +18,8 @@ pub struct Emitted {
     pub sheet: Sheet,
     /// Keyed by the offset of the declaration in the sheet.
     pub origins: HashMap<usize, Origin>,
+    /// As [`crate::Compilation::extra`].
+    pub extra: HashSet<usize>,
 }
 
 /// One sheet, or with `groups` a first one with everything but the recipes,
@@ -42,8 +44,10 @@ pub fn emit(
         indent: 0,
         marks: Vec::new(),
         origins: HashMap::new(),
+        extra: HashSet::new(),
         recipe: None,
         slot: false,
+        deep: false,
     };
     let left: Vec<usize> = model
         .order
@@ -94,8 +98,11 @@ struct Writer<'a> {
     indent: usize,
     marks: Vec<Mark>,
     origins: HashMap<usize, Origin>,
+    extra: HashSet<usize>,
     recipe: Option<usize>,
     slot: bool,
+    /// Writing what is there already, for roots in roots in roots.
+    deep: bool,
 }
 
 struct Mark {
@@ -125,6 +132,7 @@ impl Writer<'_> {
                 sources,
             },
             origins: std::mem::take(&mut self.origins),
+            extra: std::mem::take(&mut self.extra),
         }
     }
 
@@ -252,6 +260,9 @@ impl Writer<'_> {
                 span: at.span,
             },
         );
+        if self.deep {
+            self.extra.insert(self.css.len());
+        }
         let value = self.text(value);
         let bang = if important { " !important" } else { "" };
         // The parser has resolved escapes in the name.
@@ -264,34 +275,75 @@ impl Writer<'_> {
 
     fn recipe(&mut self, names: &Names, index: usize, r: &Recipe) {
         let root = names.root(r);
+        let conditions: Vec<Option<String>> = r
+            .variants
+            .iter()
+            .map(|v| {
+                let left_out = self.pruned.is_some_and(|p| !p.reachable(index, v));
+                (!left_out).then(|| {
+                    let axes = v.when.iter().filter_map(|(name, values)| {
+                        let axis = r.axes.iter().find(|a| a.name == *name)?;
+                        Some(names.condition(index, axis, values))
+                    });
+                    axes.collect()
+                })
+            })
+            .collect();
+        // Variants whose slots need to be told about the root.
+        let flagged = |i: usize| {
+            let slots = &r.variants[i].slots;
+            !self.options.flat_slots
+                && conditions[i].as_ref().is_some_and(|c| !c.is_empty())
+                && slots.iter().any(|s| !s.items.is_empty())
+        };
+        let flags: Vec<Option<String>> = (0..r.variants.len())
+            .map(|i| flagged(i).then(|| names.flag(r, i)))
+            .collect();
+
         self.body(&r.base, &root, r.at);
+        if flags.iter().any(Option::is_some) {
+            // Not inherited from a root further out.
+            self.block(&root, Some(r.at), |w| {
+                flags.iter().flatten().for_each(|f| w.flag(f, 0));
+            });
+        }
         self.slot = true;
         for s in &r.slots {
             self.body(&s.items, &names.slot(r, s), s.at);
         }
         self.slot = false;
-        for v in &r.variants {
-            if self.pruned.is_some_and(|p| !p.reachable(index, v)) {
-                continue;
+        for ((v, condition), flag) in r.variants.iter().zip(&conditions).zip(&flags) {
+            let Some(condition) = condition else { continue };
+            let chosen = format!("{root}{condition}");
+            self.body(&v.items, &chosen, v.at);
+            if let Some(f) = flag {
+                self.block(&chosen, Some(v.at), |w| w.flag(f, 1));
             }
-            let mut condition = String::new();
-            for (name, values) in &v.when {
-                if let Some(axis) = r.axes.iter().find(|a| a.name == *name) {
-                    condition += &names.condition(index, axis, values);
-                }
-            }
-            self.body(&v.items, &format!("{root}{condition}"), v.at);
             self.slot = true;
             for s in &v.slots {
-                let selector = if self.options.flat_slots {
-                    names.slot(r, s) + &condition
-                } else {
-                    names.slot_when(r, s, &condition)
-                };
-                self.body(&s.items, &selector, s.at);
+                if self.options.flat_slots {
+                    let selector = names.slot(r, s) + condition;
+                    self.body(&s.items, &selector, s.at);
+                    continue;
+                }
+                self.body(&s.items, &names.slot_when(r, s, condition), s.at);
+                if let Some(f) = flag.as_ref().filter(|_| !s.items.is_empty()) {
+                    self.deep = true;
+                    self.block(&format!("@container style({f}: 1)"), Some(s.at), |w| {
+                        w.body(&s.items, &names.slot(r, s), s.at);
+                    });
+                    self.deep = false;
+                }
             }
             self.slot = false;
         }
+    }
+
+    /// Written by nobody, so there is no place in the source to name.
+    fn flag(&mut self, name: &str, value: u8) {
+        self.start_line();
+        self.extra.insert(self.css.len());
+        self.push(&format!("{name}: {value};\n"));
     }
 
     fn body(&mut self, items: &[Item], selector: &str, at: At) {

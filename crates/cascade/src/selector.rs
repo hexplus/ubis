@@ -119,12 +119,18 @@ impl Complex {
 
     /// `None` when any part has unknown specificity.
     pub fn specificity(&self) -> Option<Specificity> {
+        let mut total = self.originating()?;
+        if self.pseudo_element.is_some() {
+            total = total + Specificity(0, 0, 1);
+        }
+        Some(total)
+    }
+
+    /// Without the pseudo-element.
+    fn originating(&self) -> Option<Specificity> {
         let mut total = compound_specificity(&self.first)?;
         for (_, c) in &self.rest {
             total = total + compound_specificity(c)?;
-        }
-        if self.pseudo_element.is_some() {
-            total = total + Specificity(0, 0, 1);
         }
         Some(total)
     }
@@ -149,12 +155,20 @@ fn compound_specificity(c: &Compound) -> Option<Specificity> {
 }
 
 /// Highest specificity in a list, as `:is()` and `:not()` contribute.
+///
+/// In `&`, one for a pseudo-element matches nothing. Chromium leaves it out
+/// here too, and Firefox and WebKit count what it is without the
+/// pseudo-element.
 pub fn list_specificity(list: &[Complex]) -> Option<Specificity> {
     let mut max = Specificity::default();
+    let mut boxes = Specificity::default();
     for c in list {
-        max = max.max(c.specificity()?);
+        match &c.pseudo_element {
+            None => max = max.max(c.specificity()?),
+            Some(_) => boxes = boxes.max(c.originating()?),
+        }
     }
-    Some(max)
+    (boxes <= max).then_some(max)
 }
 
 // ---------------------------------------------------------------------------
