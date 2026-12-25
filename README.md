@@ -1,6 +1,7 @@
-<h1 align="center">UBIS</h1>
-
-<p align="center"><strong>The semantic analysis engine for CSS.</strong></p>
+<h1 align="center">
+  UBIS<br>
+  <sub>The semantic analysis engine for CSS.</sub>
+</h1>
 
 ## Make CSS predictable
 
