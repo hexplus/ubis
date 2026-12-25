@@ -355,7 +355,8 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 - **Accepted when:** what it finds is fixed or listed as a limit.
 - **Source:** all.
 - **Tests, evidence:** none yet.
-- **Remaining:** everything.
+- **Remaining:** The review of what the commands claim is under way. A review of security was started and did not finish, so
+  there is none.
 
 ## Checks
 
