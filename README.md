@@ -87,6 +87,16 @@ ubis check            # what is wrong
 ubis doctor           # what Ubis can read here, and what would help
 ```
 
+Two settings in `ubis.config.json` are useful in many projects. Both are optional:
+
+```json
+{ "browsers": ["chromium", "firefox", "webkit"], "exclude": ["legacy"] }
+```
+
+With `browsers`, Ubis also reports [what one of them does not have](docs/diagnostics.md#browsers-of-a-project-ub0015). It
+knows one version of each, and no older ones. In what `exclude` lists, [nothing is
+reported](docs/checking.md#leaving-out-directories). [All settings](docs/language.md#configuration)
+
 | Command | What it does |
 | --- | --- |
 | `ubis check` | Checks any [project](docs/checking.md): its CSS, and the classes in its markup. Writes nothing |

@@ -18,7 +18,7 @@
 | Checking classes in markup | Yes, with conditions; variables are not followed |
 | [Correcting](corrections.md) what is found | Yes; what is called safe is compared with browsers on random pages |
 | Naming the source of generated CSS, through [source maps](checking.md#what-is-read) | Yes; compared with the real Sass, Less, PostCSS, Lightning CSS and Tailwind on random files |
-| Ignoring findings, severity for a project, SARIF | Yes |
+| Ignoring findings, severity for a project, directories without findings, SARIF | Yes |
 | Only [new findings](checking.md#only-what-is-new), compared with a file or a commit | Yes; tried on one public project |
 | Conflict analysis between composed recipes | Yes |
 | `init`, `check`, `fix`, `doctor`, `compile`, `watch`, `analyze`, `optimize` | Yes |

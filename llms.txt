@@ -23,6 +23,15 @@ It checks CSS, and the classes in HTML, JSX, scripts, Vue, Svelte and Astro. It 
 - Class strings built at runtime are not checked.
 - For Tailwind, Sass and Less, build first and name the CSS, as in `ubis check . dist/app.css`. If it has a source map, correct the file after `from`, not the generated one.
 
+Optional settings in `ubis.config.json`, for any project:
+
+```json
+{ "browsers": ["chromium", "firefox", "webkit"], "exclude": ["legacy"] }
+```
+
+- `browsers`: report also what one of these does not have (UB0015); on the command line, `--browsers chromium,firefox`. Ubis knows one version of each, not older ones. Write another value before the new one, or use `@supports`.
+- `exclude`: files and directories in which `check` and `fix` report nothing. They are still read, and `ubis rename` changes them. Do not add to it to silence a finding, unless you are asked to.
+
 Other questions:
 
 - `ubis doctor`: says which files of a project are read, which are not, and which built CSS to name
