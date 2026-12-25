@@ -12,7 +12,8 @@ Any CSS. Any framework. Any project.
 declaration wins and why. It runs in your browser: nothing to install, and what you type is not sent anywhere.
 
 You keep your framework, your styling tools and your files as they are. Ubis is a command-line program written in Rust,
-with a language server for editors and tools for AI agents. It reads the source and runs none of your code.
+with a language server for editors and [tools for AI agents](#useful-for-ai-agents). It reads the
+source and runs none of your code.
 
 **Status: early.** What is described here works and is tested, but there is no release yet: you build it from
 this repository. See [what is ready](#what-is-ready).
@@ -83,6 +84,30 @@ overridden            background: crimson
 `ubis verify --since main` proves that a changed stylesheet gives every element the same styles, or says what is
 different. In CI, `ubis check --strict --since origin/main` fails only for [new mistakes](docs/checking.md#only-what-is-new).
 
+## Useful for AI agents
+
+An AI agent changes CSS without seeing the page, so it has to guess what a class does and what a change breaks. Ubis
+answers that from the source, and the same files always give the same answer:
+
+| When an agent | It can ask |
+| --- | --- |
+| is about to change a class | `ubis impact .btn`: which rules and elements depend on it |
+| does not know why a style is not applied | `ubis explain`: which declaration wins, and why |
+| has made a change | `ubis check --since HEAD`: which mistakes are new |
+| must keep the page as it was | `ubis verify --since HEAD`: whether it is proven that every element gets the same styles, and if not, what changed |
+
+Where something cannot be decided, the answer says so, and the agent knows where to look. No AI service is involved.
+
+Agents that run commands can read [llms.txt](llms.txt), and add `--format json` to these commands. For agents that use
+the Model Context Protocol, `ubis mcp` offers the same answers as tools, none of which writes to your files:
+
+```json
+{ "mcpServers": { "ubis": { "command": "ubis", "args": ["mcp"] } } }
+```
+
+It was tried with the client of the official TypeScript SDK, and not with a particular agent.
+See [docs/agents.md](docs/agents.md).
+
 ## Get started
 
 You need Rust 1.88 or later. In a copy of this repository:
@@ -140,11 +165,6 @@ reported](docs/checking.md#leaving-out-directories). [All settings](docs/languag
 
 In any project, the extension shows findings while you type and corrects them, shows the rules behind a
 class, finds where it is used and renames it everywhere. See [docs/editors.md](docs/editors.md).
-
-### AI agents
-
-An agent does not see the page. `ubis mcp`, or the command line with `--format json`, answers from the
-source what it would otherwise guess. See [docs/agents.md](docs/agents.md).
 
 ## Recipes, if you want them
 
