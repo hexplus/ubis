@@ -18,6 +18,9 @@ const TARGETS = {
   "aarch64-unknown-linux-musl": { os: "linux", arch: "arm64" },
 };
 
+// npm takes names like `ubis-cli-win32-x64` for spam, unless they are in a scope.
+const SCOPE = "@hexplus";
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 const all = args.includes("--all");
@@ -53,8 +56,8 @@ try {
     }
     // It cannot mark a file as executable.
     if (process.platform === "win32" && os !== "win32") throw new Error(`pack ${target} on Linux or macOS`);
-    const name = `${cli.name}-${os}-${arch}`;
-    const dir = join(work, name);
+    const name = `${SCOPE}/${cli.name}-${os}-${arch}`;
+    const dir = join(work, `${os}-${arch}`);
     mkdirSync(dir);
     copyFileSync(from, join(dir, program));
     // Lost when files pass through a workflow's artifacts.
@@ -62,7 +65,7 @@ try {
     const { license, repository, homepage, bugs } = cli;
     const description = `The ubis program for ${os} ${arch}`;
     writeFileSync(join(dir, "README.md"), `# ${name}\n\n${description}. Install [${cli.name}](https://www.npmjs.com/package/${cli.name}), which picks it.\n`);
-    pack(dir, { name, version, description, license, repository, homepage, bugs, os: [os], cpu, files: [program] });
+    pack(dir, { name, version, description, license, repository, homepage, bugs, os: [os], cpu, files: [program], publishConfig: { access: "public" } });
     optionalDependencies[name] = version;
   }
   if (!Object.keys(optionalDependencies).length) throw new Error(`no programs in ${programs}`);

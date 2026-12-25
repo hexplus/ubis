@@ -4,9 +4,9 @@
 //   node tools/try-packages.mjs <packages>
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const from = resolve(process.argv[2]);
@@ -14,13 +14,20 @@ const dir = mkdtempSync(join(tmpdir(), "ubis-try-"));
 try {
   const manifests = {};
   for (const file of readdirSync(from).filter((f) => f.endsWith(".tgz"))) {
-    const name = file.replace(/-\d+\.\d+\.\d+.*$/, "");
-    const to = join(dir, "node_modules", name);
-    mkdirSync(to, { recursive: true });
+    const unpacked = join(dir, "unpacked");
+    mkdirSync(unpacked);
     // Without paths, because some versions of tar take `C:` for a host.
-    execFileSync("tar", ["-xzf", "-", "--strip-components=1"], { cwd: to, input: readFileSync(join(from, file)) });
-    manifests[name] = JSON.parse(readFileSync(join(to, "package.json"), "utf8"));
-    assert.equal(manifests[name].name, name);
+    execFileSync("tar", ["-xzf", "-", "--strip-components=1"], { cwd: unpacked, input: readFileSync(join(from, file)) });
+    const manifest = JSON.parse(readFileSync(join(unpacked, "package.json"), "utf8"));
+    const { name } = manifest;
+    manifests[name] = manifest;
+    // As npm names the file: `@a/b` is in `a-b-1.2.3.tgz`.
+    assert.equal(file, `${name.replace("@", "").replace("/", "-")}-${manifest.version}.tgz`);
+    // npm refuses to publish into a scope for everyone without being told.
+    if (name.startsWith("@")) assert.equal(manifest.publishConfig.access, "public");
+    const to = join(dir, "node_modules", name);
+    mkdirSync(dirname(to), { recursive: true });
+    renameSync(unpacked, to);
     assert.equal(manifests[name].private, undefined);
     // The registry shows these, and paths in the repository lead nowhere there.
     assert.ok(manifests[name].repository.url);
@@ -31,7 +38,7 @@ try {
     if ((os && !os.includes(process.platform)) || (cpu && !cpu.includes(process.arch))) rmSync(to, { recursive: true });
   }
   const { version, optionalDependencies } = manifests["ubis-cli"];
-  const platforms = Object.keys(manifests).filter((n) => n.startsWith("ubis-cli-"));
+  const platforms = Object.keys(manifests).filter((n) => n.startsWith("@hexplus/ubis-cli-"));
   assert.deepEqual(Object.keys(optionalDependencies).sort(), platforms.sort());
 
   const bin = join(dir, "node_modules/ubis-cli/bin.js");

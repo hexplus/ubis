@@ -4,10 +4,9 @@ Nothing has been published yet.
 
 ## Before the first release
 
-- Nobody has checked whether the npm names `ubis-cli`, `ubis-cli-<os>-<arch>` and `vite-plugin-ubis` are free.
-  `npm view <name>` answers with an error 404 if one is. To choose others, change `packages/`, `tools/` and the
-  documents.
-- Run the [Release workflow](../.github/workflows/release.yml) by hand once. It has never run.
+- The npm names `ubis-cli`, `vite-plugin-ubis` and `@hexplus/ubis-cli-<os>-<arch>` were free on 25 December 2026. The
+  programs are in the scope `@hexplus` because npm refused `ubis-cli-win32-x64`: "Package name triggered spam detection".
+  To choose others, change `packages/`, `tools/` and the documents.
 - The VS Code extension needs a publisher on the Marketplace. `hexplus` in
   `editors/vscode/package.json` is a placeholder.
 
@@ -18,7 +17,7 @@ Nothing has been published yet.
 2. Push a tag such as `v0.1.0`. The workflow compiles five programs, packs them, unpacks and runs
    the packages on Windows, macOS and Linux, and attaches them to a **draft** release.
 3. Publish the draft.
-4. Download its packages and run `npm publish <file>` for each: the `ubis-cli-<os>-<arch>` ones first,
+4. Download its packages and run `npm publish <file>` for each: the `hexplus-ubis-cli-<os>-<arch>` ones first,
    then `ubis-cli`, then `vite-plugin-ubis`. A version cannot be published twice, so try the files first.
 5. Change what the documents say about releases: `README.md`, `llms.txt`, `docs/status.md` and this page.
 

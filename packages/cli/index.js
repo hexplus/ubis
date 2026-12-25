@@ -2,7 +2,7 @@
 // only the one that fits.
 "use strict";
 
-const name = `ubis-cli-${process.platform}-${process.platform === "win32" ? "x64" : process.arch}`;
+const name = `@hexplus/ubis-cli-${process.platform}-${process.platform === "win32" ? "x64" : process.arch}`;
 
 /** Path of the program, or null if there is none for this platform. */
 exports.binary = null;

@@ -17,5 +17,5 @@ It needs no configuration. Components with variants can be written as
 and for macOS and Linux on arm64. Windows on arm64 runs the x64 program. The Linux programs are
 static, so they do not depend on the distribution.
 
-Each program is in a package of its own, such as `ubis-cli-linux-x64`, an optional dependency of this
+Each program is in a package of its own, such as `@hexplus/ubis-cli-linux-x64`, an optional dependency of this
 one. [tools/pack.mjs](https://github.com/hexplus/ubis/blob/main/tools/pack.mjs) makes them all.
