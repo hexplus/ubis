@@ -6,8 +6,8 @@
 use crate::diagnostic::{Diagnostic, Edit, Fix, Severity, distance, suggest};
 use crate::matching::unknown_pseudos;
 use crate::validity_data::{
-    AT_RULES, COLORS, EVERY_FUNCTION, EVERY_UNIT, FUNCTIONS, KNOWN, PROPERTIES, PSEUDO_CLASSES,
-    PSEUDO_ELEMENTS, SOME, SOME_PROPERTIES, SPECIFIED, SPECIFIED_PSEUDOS, UNITS, WIDE, WORDS,
+    AT_RULES, COLORS, FUNCTIONS, KNOWN, PROPERTIES, PSEUDO_CLASSES, PSEUDO_ELEMENTS, SPECIFIED,
+    SPECIFIED_PSEUDOS, UNITS, WIDE, WORDS,
 };
 use crate::{at_rules, conditions, grammar};
 use std::collections::{HashMap, HashSet};
@@ -31,7 +31,7 @@ const URL: u32 = 1 << 8;
 const ZERO: u32 = 1 << 9;
 /// Functions by what they give, in the order of `GROUPS` in the generator.
 /// About others nothing is said.
-const GROUPS: [(u32, &[&str]); 8] = [
+pub(crate) const GROUPS: [(u32, &[&str]); 8] = [
     (
         COLOR,
         &[
@@ -118,7 +118,7 @@ const COMMAS: u32 = 1 << 19;
 const NO_COMMA: u32 = 1 << 20;
 
 /// Functions that put in something else, which is not known here.
-const SUBSTITUTES: [&str; 5] = ["var", "env", "attr", "if", "inherit"];
+pub(crate) const SUBSTITUTES: [&str; 5] = ["var", "env", "attr", "if", "inherit"];
 
 /// Units that people write often, for a misspelled one.
 const COMMON: [&str; 9] = ["px", "em", "rem", "vh", "vw", "ms", "deg", "fr", "ch"];
@@ -527,59 +527,6 @@ pub fn accepted(name: &str, value: &str) -> Tri {
         Some(p) if p.certain => Tri::No,
         Some(_) => Tri::Unknown,
     }
-}
-
-/// Does nothing speak against every tested browser taking this declaration, if
-/// [`accepted`] says that one does? `name` is left out if only the value
-/// matters.
-pub fn everywhere(name: &str, value: &str) -> bool {
-    if name.starts_with("--") {
-        return true;
-    }
-    let every = |list: &[&str], x: &str| list.binary_search(&x).is_ok();
-    let known = PROPERTIES.binary_search_by_key(&name, |p| p.0).is_ok();
-    if !known || every(SOME_PROPERTIES, name) {
-        return false;
-    }
-    everywhere_value(name, value)
-}
-
-/// The same for the value alone.
-pub fn everywhere_value(name: &str, value: &str) -> bool {
-    if name.starts_with("--") {
-        return true;
-    }
-    let every = |list: &[&str], x: &str| list.binary_search(&x).is_ok();
-    // What a part does not take, the whole does not either.
-    let whole = write_set(name).unwrap_or_default();
-    let of = |p: &&str| {
-        let i = SOME.binary_search_by_key(p, |s| s.0).ok()?;
-        Some((SOME[i].1, SOME[i].2))
-    };
-    let some: Vec<(u32, &str)> = whole.iter().chain([&name]).filter_map(of).collect();
-    let tokens = lex(value).tokens;
-    let alone = tokens
-        .iter()
-        .filter(|t| !matches!(t.kind, Kind::Whitespace | Kind::Comment));
-    let alone = alone.count() == 1;
-    let own = SOME.binary_search_by_key(&name, |s| s.0);
-    let kinds = own.map_or(0, |i| if alone { SOME[i].1 } else { 0 });
-    tokens.iter().all(|t| match &t.kind {
-        Kind::Ident(w) => {
-            let w = w.to_ascii_lowercase();
-            let prefixed = w.starts_with('-') && !w.starts_with("--");
-            !prefixed && !some.iter().any(|(_, l)| l.split(' ').any(|k| k == w))
-        }
-        Kind::Function(f) => {
-            let f = f.to_ascii_lowercase();
-            f.starts_with("--") || every(EVERY_FUNCTION, &f)
-        }
-        Kind::Dimension(_, u) => every(EVERY_UNIT, &u.to_ascii_lowercase()),
-        Kind::String(_) => kinds & STRING == 0,
-        Kind::Number(_) => kinds & NUMBER == 0,
-        Kind::Percentage => kinds & PERCENTAGE == 0,
-        _ => true,
-    })
 }
 
 /// Is this certainly a value that browsers take? For simple ones only; not a
@@ -1650,25 +1597,6 @@ mod tests {
         }
         let list = found("@value primary: red; a{color: primry}");
         assert!(list.iter().any(|d| d.code == "UB0005"));
-    }
-
-    #[test]
-    fn what_every_browser_takes() {
-        for (name, value, want) in [
-            ("width", "10px", true),
-            ("width", "stretch", false),
-            ("width", "-moz-available", false),
-            ("width", "calc(1px + 2cqw)", true),
-            ("width", "calc-size(auto, size)", false),
-            ("display", "inline flex", true),
-            ("display", "inline grid-lanes", false),
-            ("animation", "a 1s", true),
-            ("-webkit-box-reflect", "below", false),
-            ("--a", "whatever", true),
-            ("nothing", "1px", false),
-        ] {
-            assert_eq!(everywhere(name, value), want, "{name}: {value}");
-        }
     }
 
     #[test]

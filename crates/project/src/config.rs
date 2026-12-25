@@ -1,7 +1,7 @@
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use ubis_analysis::Severities;
 use ubis_analysis::suppress::severity;
+use ubis_analysis::{Browsers, Severities};
 
 /// `ubis.config.json`. Data only: nothing in it is executed.
 #[derive(Clone, Debug, Default)]
@@ -20,6 +20,8 @@ pub struct Config {
     pub split: bool,
     /// By code; see `docs/diagnostics.md`.
     pub severity: Severities,
+    /// What one of them does not have is reported.
+    pub browsers: Browsers,
 }
 
 impl Config {
@@ -76,6 +78,12 @@ impl Config {
                         .collect();
                     c.keep = words.ok_or_else(bad)?;
                 }
+                "browsers" => {
+                    for name in value.as_array().ok_or_else(bad)? {
+                        let name = name.as_str().ok_or_else(bad)?;
+                        c.browsers.add(name).map_err(|e| format!("`{key}`: {e}"))?;
+                    }
+                }
                 "severity" => {
                     for (code, level) in value.as_object().ok_or_else(bad)? {
                         let level = level.as_str().ok_or_else(bad)?;
@@ -108,6 +116,8 @@ mod tests {
             r#"{"severity":{"UB0004":"loud"}}"#,
             r#"{"severity":{"UB1101":"off"}}"#,
             r#"{"severity":["UB0004"]}"#,
+            r#"{"browsers":["safari"]}"#,
+            r#"{"browsers":"webkit"}"#,
         ] {
             assert!(Config::parse(bad).is_err(), "{bad}");
         }

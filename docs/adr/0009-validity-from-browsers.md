@@ -2,7 +2,7 @@
 
 `tools/gen-validity.mjs` takes every word in the CSS specifications and tries it as a value of every property in
 Chromium, Firefox and WebKit, with one sample of each kind of value: a length, a number, a color and so on. The union goes
-into a table, `crates/analysis/src/validity_data.rs`, about 95 kB. Ubis reports what is not in it.
+into a table, `crates/analysis/src/validity_data.rs`, about 134 kB. Ubis reports what is not in it.
 
 **Requirements.** Valid CSS must not be reported, also if it is old, unusual or only works in one browser. That matters more
 than noticing every mistake: people switch off a check that is wrong now and then.
@@ -23,6 +23,11 @@ follow the grammar of the specifications. None that a browser accepts may be rep
 are reported; many of the others are prefixed or not judged on purpose. [Evaluation](../evaluation.md) measures
 mistakes in real CSS.
 
+The same script notes which of the three lacks what the others have, for [projects that name their
+browsers](../diagnostics.md#browsers-of-a-project-ub0015). There, a wrong "no" would be a wrong report, and the WebKit of
+Playwright lacks things that Safari has. So the data of MDN, [@mdn/browser-compat-data](https://github.com/mdn/browser-compat-data),
+can take a finding away, and never adds one.
+
 Considered:
 
 - *[Lightning CSS](https://lightningcss.dev/).* It keeps values it cannot parse without saying whether they are wrong or
@@ -31,5 +36,5 @@ Considered:
   and do not always agree with them: in the evaluation, this reports CSS that works.
 - *Errors instead of warnings.* A build would then fail for a property that is newer than the table.
 
-The words come from [@webref/css](https://github.com/w3c/webref) and css-tree, both under the MIT license. They are development
-dependencies of the browser tests, and not part of Ubis.
+The words come from [@webref/css](https://github.com/w3c/webref) and css-tree, both under the MIT license, and the data of MDN is
+in the public domain (CC0). They are development dependencies of the browser tests, and not part of Ubis.

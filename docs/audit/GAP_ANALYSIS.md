@@ -21,7 +21,7 @@ state, impact, renaming, `verify` and the MCP server. Nothing had to be rewritte
 
 **Left for later.** Inspecting a running browser, and refactorings beyond renaming.
 
-**Missing entirely.** Targets for browser compatibility: Ubis knows what no browser accepts, and not what an old one does not.
+**Missing entirely.** Targets for old browsers: Ubis knows what no browser accepts and what one of three lacks, and not what an old one does not.
 
 **Risks of the change**: false findings in projects that never chose Ubis' rules; a correction that changes a page;
 promises about tools that nobody tested. See [risks](RISK_REGISTER.md).

@@ -13,7 +13,7 @@ use ubis_analysis::effects::{Effects, Shadow};
 use ubis_analysis::imports::{Linked, link};
 use ubis_analysis::ir::{Ir, build_each};
 use ubis_analysis::suppress::apply;
-use ubis_analysis::{Diagnostic, Severity, Source, validity};
+use ubis_analysis::{Diagnostic, Severity, Source, support, validity};
 use ubis_cascade::precedence::Criterion;
 use ubis_compiler::compile;
 use ubis_markup::{Class, classes, embedded, scan, script};
@@ -96,7 +96,12 @@ pub(crate) fn check_with(mut found: Found, config: &Config, texts: &Texts) -> Re
         files::imported_or(from, url, texts)
     });
     linked.only_imported(&|_| true);
-    let report = analyze_linked(&linked, &config.severity, modules::composed(&linked));
+    let mut more = modules::composed(&linked);
+    for (i, sheet) in linked.sheets.iter().enumerate() {
+        let text = &linked.sources[i].text;
+        support::check(i, text, sheet, config.browsers, &mut more);
+    }
+    let report = analyze_linked(&linked, &config.severity, more);
     site.ignored += report.ignored;
     site.diagnostics = report.diagnostics;
     let tools = Tools::new(&linked, &markup, &extended, texts);
@@ -115,6 +120,7 @@ pub(crate) fn check_with(mut found: Found, config: &Config, texts: &Texts) -> Re
         let sheet = parse(&text);
         syntax(first + i, &sheet, &mut found);
         validity::check(first + i, &text, &sheet, &[], &mut found);
+        support::check(first + i, &text, &sheet, config.browsers, &mut found);
     }
     modules::used(&linked, &markup, first, &mut found);
     let irs = build_each(&linked);

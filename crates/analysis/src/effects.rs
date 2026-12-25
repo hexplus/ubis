@@ -7,7 +7,8 @@
 
 use crate::ir::{Decl, Ir};
 use crate::matching::valid;
-use crate::validity::{accepted, everywhere};
+use crate::support::everywhere;
+use crate::validity::accepted;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use ubis_cascade::Tri;

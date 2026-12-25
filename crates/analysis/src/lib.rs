@@ -18,10 +18,12 @@ pub mod page;
 pub mod same;
 pub mod source_map;
 mod states;
+pub mod support;
 pub mod suppress;
 pub mod validity;
 mod validity_data;
 pub mod value;
 
 pub use diagnostic::{Confidence, Diagnostic, Edit, Fix, Label, Severity, Source};
+pub use support::Browsers;
 pub use suppress::Severities;

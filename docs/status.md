@@ -11,6 +11,7 @@
 | Native CSS, source map, manifest, TypeScript declarations | Yes |
 | Variants as classes, namespace, legacy attributes | Yes |
 | Properties, values, units, selectors, conditions and at-rules that no browser accepts | Yes; compared with browsers on random ones, and tried on published stylesheets. Of mistakes made in published CSS, over 99% are [found](evaluation.md) |
+| What one of the [browsers of a project](diagnostics.md#browsers-of-a-project-ub0015) does not have | Yes; compared with the three on random declarations and selectors |
 | Checking any [project](checking.md) without configuration | Yes; tried on ten public ones. Classes without effect are compared with browsers on random pages |
 | Useless classes of Tailwind 3 and 4 and Bootstrap 5 | Yes; compared with browsers on random elements, with the published packages |
 | Names of [CSS Modules](diagnostics.md#css-modules-ub5002) in scripts and in `composes` | Yes; compared with postcss-modules on random files. Classes that no script uses are not reported |
@@ -74,7 +75,8 @@ Windows (Node 26). The VS Code extension is tested on Linux only.
 - Editors other than VS Code have not been tried. Recipes cannot be renamed.
 - Nothing is cached between runs; 20,000 files take about 4 seconds. See [measurements](benchmarks.md).
 - Tokens that nothing uses are kept.
-- Ubis reports what no browser accepts. What an older browser does not know, it does not say.
+- Ubis reports what no browser accepts and, for [browsers that you name](diagnostics.md#browsers-of-a-project-ub0015),
+  what one of them does not have. It knows one version of each. What an older one lacks, it does not say.
 - Classes of CSS Modules are not checked for having no effect, nor for being unused.
 - What browsers discard has been [evaluated](evaluation.md) on published CSS. Which of the other findings people want is not
   known.

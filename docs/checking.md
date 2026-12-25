@@ -28,6 +28,7 @@ ubis check --notes                # also what is only worth knowing
 ubis check --strict               # warnings fail the command too
 ubis check --format json          # or sarif
 ubis check --since main           # only what is new
+ubis check --browsers webkit      # also what Safari does not have: see UB0015
 ```
 
 If `ubis.config.json` has an `input`, `ubis check` without paths checks those [recipes](language.md) and their

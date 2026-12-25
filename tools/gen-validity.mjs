@@ -126,18 +126,19 @@ const features = (name) => {
   return [...own, ...own.flatMap((n) => ["min", "max"].map((m) => (n.startsWith("-webkit-") ? n.replace("-webkit-", `-webkit-${m}-`) : `${m}-${n}`)))];
 };
 
-// One use of each function, to see which of them every browser has.
+// One use of each function, to see which of them every browser has. Not of
+// `paint()`, which Chromium only has on safe pages.
 const CALLS = {
   color: ["rgb(1 2 3)", "rgba(1, 2, 3, 0.5)", "hsl(1 2% 3%)", "hsla(1, 2%, 3%, 0.5)", "hwb(1 2% 3%)", "lab(50% 1 1)", "lch(50% 1 1)", "oklab(0.5 0.1 0.1)", "oklch(0.5 0.1 1)", "color(srgb 1 1 1)", "color-mix(in srgb, red, blue)", "light-dark(red, blue)", "contrast-color(red)", "device-cmyk(0 0 0 0)", "alpha(from red / 0.5)"],
-  width: ["var(--a)", "env(a, 1px)", "calc(1px + 1%)", "min(1px, 2px)", "max(1px, 2px)", "clamp(1px, 2px, 3px)", "round(1px, 2px)", "mod(5px, 2px)", "rem(5px, 2px)", "abs(1px)", "hypot(1px, 1px)", "calc-size(auto, size)", "anchor-size(width)", "fit-content(1px)", "attr(data-a type(<length>), 1px)", "random(1px, 2px)", "if(else: 1px)"],
+  width: ["var(--a)", "env(a, 1px)", "calc(1px + 1%)", "min(1px, 2px)", "max(1px, 2px)", "clamp(1px, 2px, 3px)", "round(1px, 2px)", "mod(5px, 2px)", "rem(5px, 2px)", "abs(1px)", "hypot(1px, 1px)", "calc-size(auto, size)", "anchor-size(width)", "attr(data-a type(<length>), 1px)", "random(1px, 2px)", "if(else: 1px)"],
   opacity: ["sign(1px)", "sin(1)", "cos(1)", "tan(1)", "sqrt(1)", "pow(1, 2)", "exp(1)", "log(2)", "progress(1, 0, 2)", "sibling-index()", "sibling-count()"],
   rotate: ["asin(1)", "acos(1)", "atan(1)", "atan2(1, 1)"],
-  "background-image": ["url(a)", "src('a')", "linear-gradient(red, blue)", "radial-gradient(red, blue)", "conic-gradient(red, blue)", "repeating-linear-gradient(red, blue)", "repeating-radial-gradient(red, blue)", "repeating-conic-gradient(red, blue)", 'image-set("a" 1x)', "cross-fade(url(a), url(b), 50%)", "element(#a)", "paint(a)", "image(red)"],
+  "background-image": ["url(a)", "src('a')", "linear-gradient(red, blue)", "radial-gradient(red, blue)", "conic-gradient(red, blue)", "repeating-linear-gradient(red, blue)", "repeating-radial-gradient(red, blue)", "repeating-conic-gradient(red, blue)", 'image-set("a" 1x)', "cross-fade(url(a), url(b), 50%)", "element(#a)", "image(red)"],
   transform: ["matrix(1, 0, 0, 1, 0, 0)", "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)", "perspective(1px)", "translate(1px)", "translatex(1px)", "translatey(1px)", "translatez(1px)", "translate3d(1px, 1px, 1px)", "rotate(1deg)", "rotatex(1deg)", "rotatey(1deg)", "rotatez(1deg)", "rotate3d(1, 1, 1, 1deg)", "scale(2)", "scalex(2)", "scaley(2)", "scalez(2)", "scale3d(1, 1, 1)", "skew(1deg)", "skewx(1deg)", "skewy(1deg)"],
   filter: ["blur(1px)", "brightness(1)", "contrast(1)", "drop-shadow(1px 1px)", "grayscale(1)", "hue-rotate(1deg)", "invert(1)", "opacity(1)", "saturate(1)", "sepia(1)"],
   "transition-timing-function": ["cubic-bezier(0, 0, 1, 1)", "steps(2)", "linear(0, 1)"],
   "clip-path": ["circle(1px)", "ellipse(1px 1px)", "inset(1px)", "polygon(0 0, 1px 1px)", 'path("M0 0L1 1")', "rect(1px 1px 1px 1px)", "xywh(1px 1px 1px 1px)", "shape(from 0 0, line to 1px 1px)"],
-  "grid-template-columns": ["minmax(1px, 1fr)", "repeat(2, 1px)"],
+  "grid-template-columns": ["fit-content(1px)", "minmax(1px, 1fr)", "repeat(2, 1px)"],
   content: ["counter(a)", 'counters(a, "b")', "attr(a)"],
   "offset-path": ["ray(1deg)"],
   "list-style-type": ['symbols("a")'],
@@ -145,7 +146,10 @@ const CALLS = {
   top: ["anchor(top)"],
 };
 
-const probe = ({ words, maybe, parts, pseudos, KINDS, GROUPS, CALLS, TAKES, media, container }) => {
+// The same for at-rules.
+const RULES = ["@media all {}", "@supports (color: red) {}", "@layer a;", "@container (width > 1px) {}", "@scope (a) {}", "@starting-style {}", "@property --a { syntax: '*'; inherits: false }", "@keyframes a {}", "@font-face {}", "@page {}", "@namespace url(a);", "@counter-style a { system: cyclic; symbols: 'a' }", "@font-feature-values a {}", "@font-palette-values --a {}", "@position-try --a {}", "@view-transition { navigation: auto }", "@function --a() { result: 1 }", "@custom-media --a (width > 1px);", "@color-profile --a { src: url(a) }", "@document url(a) {}", "@when media(all) {}", "@mixin --a {}"];
+
+const probe = ({ words, maybe, parts, pseudos, KINDS, GROUPS, CALLS, RULES, TAKES, media, container }) => {
   const el = document.createElement("div");
   const names = new Set();
   for (const key in el.style) {
@@ -206,14 +210,18 @@ const probe = ({ words, maybe, parts, pseudos, KINDS, GROUPS, CALLS, TAKES, medi
     }),
   );
   const calls = Object.entries(CALLS).flatMap(([p, l]) => l.filter((v) => CSS.supports(p, v)).map((v) => v.split("(")[0]));
-  return { conditions, out, partners: [...partners], units, calls, classes: after(":"), elements: after("::") };
+  const rules = RULES.filter((r) => {
+    style.textContent = r;
+    return style.sheet.cssRules.length > 0;
+  }).map((r) => r.match(/@([a-z-]+)/)[1]);
+  return { conditions, rules, out, partners: [...partners], units, calls, classes: after(":"), elements: after("::") };
 };
 
 const results = await Promise.all(
   [chromium, firefox, webkit].map(async (type) => {
     const browser = await type.launch();
     const page = await browser.newPage();
-    const data = await page.evaluate(probe, { words, maybe, parts, pseudos, KINDS, GROUPS, CALLS, TAKES, media: features("media"), container: features("container") });
+    const data = await page.evaluate(probe, { words, maybe, parts, pseudos, KINDS, GROUPS, CALLS, RULES, TAKES, media: features("media"), container: features("container") });
     const label = `${type.name()} ${browser.version()}`;
     await browser.close();
     return { label, ...data };
@@ -277,21 +285,47 @@ const conditions = (at) => {
 };
 // What only some of the browsers take. Nothing is known of the kinds of parts.
 const common = (of) => results.map((r) => new Set(of(r))).reduce((a, b) => new Set([...a].filter((x) => b.has(x))));
-const some = rows.flatMap((_, i) => {
-  const p = [...table.keys()].sort(byName)[i];
-  const those = results.map((r) => r.out[p]);
-  if (those.includes(undefined)) return [];
-  const not = (all) => [...new Set(all.flat())].filter((x) => !all.every((l) => l.includes(x))).sort(byName);
-  const [kinds, own] = [not(those.map((d) => d.kinds)), not(those.map((d) => d.own))];
-  const flags = [...Object.keys(KINDS), ...Object.keys(GROUPS)].reduce((n, k, i) => n | (kinds.includes(k) ? 1 << i : 0), 0);
-  return flags || own.length ? [`    (${JSON.stringify(p)}, ${flags}, ${JSON.stringify(own.join(" "))}),`] : [];
-});
+// The WebKit of Playwright is not all of Safari, and features can be off in the
+// others. So a browser only counts as one that lacks something, for a report,
+// if the data of MDN does not know better; for WebKit it has to agree.
+const compat = require("@mdn/browser-compat-data");
+const SHIPPED = ["chrome", "firefox", "safari"];
+const numbers = (v) => v.replace("≤", "").split(".").map(Number);
+const newer = (a, b) => {
+  const [x, y] = [numbers(a), numbers(b)];
+  return (x[0] - y[0] || (x[1] ?? 0) - (y[1] ?? 0)) > 0;
+};
+const currents = SHIPPED.map((b) => Object.entries(compat.browsers[b].releases).find(([, r]) => r.status === "current")[0]);
+const missing = (i, feature) => {
+  const support = feature?.__compat?.support[SHIPPED[i]];
+  const list = [support ?? []].flat().filter((s) => s.version_added != null);
+  if (!list.length) return i !== 2;
+  return !list.some((s) => typeof s.version_added === "string" && s.version_added !== "preview" && !s.flags && !s.alternative_name && !s.prefix && !s.version_removed && !newer(s.version_added, currents[i]));
+};
+const { css } = compat;
+const lacks = results.map((r, at) =>
+  Object.keys(r.out).sort(byName).flatMap((p) => {
+    const e = table.get(p);
+    const seen = { kinds: new Set(results.flatMap((o) => o.out[p]?.kinds ?? [])), own: e.own };
+    const kinds = [...seen.kinds].filter((k) => !r.out[p].kinds.includes(k));
+    const own = [...seen.own].filter((w) => !r.out[p].own.includes(w)).sort(byName);
+    const flags = [...Object.keys(KINDS), ...Object.keys(GROUPS)].reduce((n, k, i) => n | (kinds.includes(k) ? 1 << i : 0), 0);
+    const sure = own.filter((w) => missing(at, css.properties[p]?.[w]));
+    return flags || own.length ? [`        (${JSON.stringify(p)}, ${flags}, ${JSON.stringify(own.join(" "))}, ${sure.length === own.length ? "None" : `Some(${JSON.stringify(sure.join(" "))})`}),`] : [];
+  }),
+);
+/** Names that some browser has, and as bits which of them do not. The upper bits are of those that MDN does not contradict. */
+const some = (name, doc, of, known) => {
+  const all = [...new Set(results.flatMap(of))].sort(byName);
+  const bits = (n) => results.reduce((m, r, i) => m | (of(r).includes(n) ? 0 : (1 << i) | (missing(i, known(n)) ? 8 << i : 0)), 0);
+  return `/// ${doc}\n#[rustfmt::skip]\npub static ${name}: &[(&str, u8)] = &[${all.filter(bits).map((n) => `(${JSON.stringify(n)}, ${bits(n)})`).join(", ")}];\n`;
+};
 const list = (name, doc, items) => `/// ${doc}\n#[rustfmt::skip]\npub static ${name}: &[&str] = &[${[...new Set(items)].sort(byName).map((i) => JSON.stringify(i)).join(", ")}];\n`;
 
 writeFileSync(
   new URL("../crates/analysis/src/validity_data.rs", import.meta.url),
   `// @generated by tools/gen-validity.mjs. Do not edit.
-// Sources: ${results.map((r) => r.label).join(", ")}; words from @webref/css ${JSON.parse(readFileSync(require.resolve("@webref/css/package.json"))).version} and css-tree ${JSON.parse(readFileSync(require.resolve("css-tree/package.json"))).version}.
+// Sources: ${results.map((r) => r.label).join(", ")}; data from @webref/css ${JSON.parse(readFileSync(require.resolve("@webref/css/package.json"))).version}, css-tree ${JSON.parse(readFileSync(require.resolve("css-tree/package.json"))).version} and @mdn/browser-compat-data ${compat.__meta.version}.
 
 /// Properties, what kinds of values they take (see \`validity.rs\`), what kinds
 /// of parts a value of several has, or 0 if it has only one, and which of
@@ -307,14 +341,27 @@ pub static WORDS: &[&str] = &[
 ${lists.map((l) => `    ${JSON.stringify(l)},`).join("\n")}
 ];
 
-/// Kinds of values and keywords that only some of the browsers take, for
-/// properties that all of them have.
+/// The browsers that were asked. Their order is that of the bits below.
+pub static BROWSERS: [&str; 3] = [${results.map((r) => JSON.stringify(r.label.replace(/^(\w+) (\d+)\.(\d+).*/, (_, n, a, b) => `${{ chromium: "Chromium", firefox: "Firefox", webkit: "WebKit" }[n]} ${n === "webkit" ? `${a}.${b}` : a}`))).join(", ")}];
+
+/// What a browser does not take of a property: the property, kinds of values,
+/// keywords, and which of them MDN does not contradict, if not all.
+pub type Lack = (&'static str, u32, &'static str, Option<&'static str>);
+
+/// By browser: kinds of values and keywords that it does not take and another
+/// one does, for properties that it has.
 #[rustfmt::skip]
-pub static SOME: &[(&str, u32, &str)] = &[
-${some.join("\n")}
+pub static LACKS: [&[Lack]; 3] = [
+${lacks.map((l) => `    &[\n${l.join("\n")}\n    ],`).join("\n")}
 ];
 
-${list("SOME_PROPERTIES", "Properties that only some of the browsers have.", [...table.keys()].filter((p) => results.some((r) => !r.out[p])))}
+${some("SOME_PROPERTIES", "Properties that only some of the browsers have.", (r) => Object.keys(r.out), (n) => css.properties[n])}
+${some("SOME_FUNCTIONS", "Functions that only some of the browsers have.", (r) => r.calls, (n) => css.types[n])}
+${some("SOME_UNITS", "Units that only some of the browsers have.", (r) => r.units, () => undefined)}
+${some("SOME_CLASSES", "Names after one colon that only some of the browsers know.", (r) => r.classes, (n) => css.selectors[n])}
+${some("SOME_ELEMENTS", "Names after two colons that only some of the browsers know.", (r) => r.elements, (n) => css.selectors[n])}
+${some("SOME_RULES", "At-rules that only some of the browsers know.", (r) => r.rules, (n) => css["at-rules"][n])}
+${some("SOME_FEATURES", "Features of media queries that only some of the browsers know.", (r) => r.conditions.media.map((m) => m[0]), (n) => css["at-rules"].media[n])}
 ${list("EVERY_UNIT", "Units that all of the browsers have.", [...common((r) => r.units), "dpi", "dpcm", "dppx", "x"])}
 ${list("EVERY_FUNCTION", "Functions that all of the browsers have.", common((r) => r.calls))}
 ${list("WIDE", "Keywords of every property.", wide)}

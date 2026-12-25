@@ -36,6 +36,8 @@ For what is meant as it is, [ignore it](diagnostics.md#ignoring-findings) with a
 { "severity": { "UB3001": "off" } }
 ```
 
+To hear also of what one of your browsers does not have, [name them](diagnostics.md#browsers-of-a-project-ub0015).
+
 ## 3. Keep new mistakes out
 
 In CI, fail only for what a branch adds. The old findings can wait. For GitHub Actions, after a step that puts `ubis` on the

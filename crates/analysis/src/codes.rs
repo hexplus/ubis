@@ -72,6 +72,11 @@ pub const CODES: &[Code] = &[
         Warning,
         "`@property` that browsers skip, because something in it is missing or wrong",
     ),
+    code(
+        "UB0015",
+        Warning,
+        "Something that one of the browsers named by the project does not have",
+    ),
     code("UB1101", Error, "Malformed or misplaced directive"),
     code("UB1102", Error, "Unknown axis, value or slot"),
     code("UB1103", Error, "Defined twice"),

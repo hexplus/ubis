@@ -75,7 +75,8 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
   understands was reported. Of the media queries that none understands, about 95% are reported. No finding in the published
   packages that were tried.
 - **Remaining:** The initial value of `@property` is not compared with its syntax. Descriptors of `@font-face` and `@page`
-  are not checked. There are no targets for browsers: a feature that one of the three has is accepted.
+  are not checked. A feature that one of the three browsers has is accepted, unless the project
+  names its browsers (UB0015). Old versions are no targets.
 
 ## X1: Corrections
 
@@ -367,10 +368,10 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 
 | Check | Result |
 | --- | --- |
-| `cargo test --workspace` | 276 passed |
+| `cargo test --workspace` | 278 passed |
 | `cargo fmt`, `cargo clippy` with warnings as errors | clean |
 | `cargo check --workspace --all-targets` with Rust 1.88 | passes |
-| `npm test` in `tests/browser` | 242 passed |
+| `npm test` in `tests/browser` | 246 passed |
 | `validity`, `selectors` and `effects` tests with four more seeds, twelve others with two or three | passed |
 | Fuzz test with 4,000 inputs and another seed | passed |
 | `npm test` in `editors/vscode` | passed |

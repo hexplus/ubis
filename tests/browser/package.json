@@ -7,6 +7,7 @@
   },
   "devDependencies": {
     "@jridgewell/trace-mapping": "^0.3.31",
+    "@mdn/browser-compat-data": "8.1.14",
     "@tailwindcss/node": "^4.3.5",
     "@tailwindcss/oxide": "^4.3.5",
     "@webref/css": "^8.8.4",

@@ -68,6 +68,7 @@ What stops the compiler cannot be ignored: these are the errors in `.ubis.css` f
 | UB0012 | warning | Keyframe, or declaration in it, that browsers skip |
 | UB0013 | warning | At-rule that browsers ignore at this place, or with this name |
 | UB0014 | warning | `@property` that browsers skip, because something in it is missing or wrong |
+| UB0015 | off | Something that [one of your browsers](#browsers-of-a-project-ub0015) does not have |
 | UB1101 | error | Malformed or misplaced directive |
 | UB1102 | error | Unknown axis, value or slot |
 | UB1103 | error | Defined twice |
@@ -174,6 +175,42 @@ another tool fills in.
   Neither do layers and keyframes with a name that cannot be one.
 - **`@property`** (UB0014) counts only if all of it is right: `syntax` as a string, `inherits`, and an `initial-value`
   unless the syntax is `"*"`. Whether the initial value fits the syntax is not checked.
+
+## Browsers of a project (UB0015)
+
+Ubis reports what no tested browser accepts. What only some of them have is no mistake, so it is only reported if you
+name browsers, in `ubis.config.json` or with `--browsers`:
+
+```json
+{ "browsers": ["chromium", "firefox", "webkit"] }
+```
+
+```text
+$ ubis check . --browsers chromium,firefox,webkit
+warning[UB0015] (possible): Firefox 162 does not accept `width: stretch`
+  --> src/app.css:1:16  .menu { width: stretch; }
+  note: other versions may differ
+  help: write another value before it for the others, or put it in an `@supports` that asks for it
+```
+
+`chromium` stands for Chrome, Edge and others that are made of it, and `webkit` for Safari. The answers are from one
+version of each, which the message names. **Older versions are not known**, and neither are other browsers.
+
+The WebKit that was asked is the one of Playwright on Windows, which is not Safari: it says that it has no
+`overscroll-behavior`, for example. So Ubis also looks at the
+[data of MDN](https://github.com/mdn/browser-compat-data), and is silent if that says that the browser has it. For
+WebKit it is also silent if MDN says nothing.
+
+It looks at properties, words, functions and units in values, pseudo-classes and pseudo-elements, features of media
+queries, and at-rules. It says nothing about
+
+- whatever is in an `@supports` that names it;
+- a declaration with another one of the same property in its rule, that the browser does take;
+- names with a prefix such as `-webkit-`, which are for one browser on purpose;
+- a query in a list of several, and selectors in `:is()` and `:where()`;
+- two words that a browser takes alone and not together.
+
+This is for ordinary CSS and styles in components, not for recipes in `.ubis.css` files.
 
 ## Classes without effect (UB5001)
 

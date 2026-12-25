@@ -33,7 +33,7 @@ use ubis_analysis::imports::{Linked, link};
 use ubis_analysis::ir::{Ir, build_for, build_linked};
 use ubis_analysis::page::Page;
 use ubis_analysis::value::trace;
-use ubis_analysis::{Diagnostic, Severity, Source, check};
+use ubis_analysis::{Browsers, Diagnostic, Severity, Source, check};
 use ubis_cascade::selector::{AttrOp, Simple};
 use ubis_compiler::{Artifacts, Compilation, MARKUP, Pruned, compile, relative};
 use ubis_optimizer::optimize;
@@ -163,6 +163,9 @@ struct CheckArgs {
     /// the present one part
     #[arg(long, value_name = "COMMIT", conflicts_with_all = ["baseline", "input", "markup", "external_css"])]
     since: Option<String>,
+    /// Report also what one of these does not have: chromium, firefox, webkit
+    #[arg(long, value_name = "NAMES", value_delimiter = ',', conflicts_with_all = ["input", "markup", "external_css"])]
+    browsers: Vec<String>,
     #[command(flatten)]
     compile: CompileArgs,
     /// Files or directories whose class strings to check (HTML, JSX, TSX,
@@ -419,9 +422,15 @@ fn configured(a: &BuildArgs) -> Result<Config> {
 }
 
 fn check_command(a: &CheckArgs) -> Result<bool> {
-    let config = configured(&a.compile.build)?;
+    let mut config = configured(&a.compile.build)?;
     let recipes = !config.input.is_empty() || !a.markup.is_empty() || !a.external_css.is_empty();
-    if !a.paths.is_empty() || !recipes || a.since.is_some() {
+    if !a.browsers.is_empty() {
+        config.browsers = Browsers::default();
+        for name in &a.browsers {
+            config.browsers.add(name)?;
+        }
+    }
+    if !a.paths.is_empty() || !recipes || a.since.is_some() || !a.browsers.is_empty() {
         return check_site(a, config);
     }
     let mut s = Settings::resolve(config, Path::new("."), &|_| None)?;
