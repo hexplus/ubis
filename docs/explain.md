@@ -141,7 +141,8 @@ is 16 pixels, as in a browser whose font size was not changed. Conditions that n
 
 **`--supports`** says what the browser supports, as written in `@supports`: `"display: grid"`, `"not display: grid"` or
 `"selector(:open)"`. `all` is for whatever you do not mention. A browser drops a rule if it does not know a part of
-its selector. So `:open` and others that are not in every browser leave the answer open until you say this.
+its selector. So `:open` and others that are not in every browser leave the answer open until you say this. The same
+holds for values such as `width: stretch`.
 
 **`--lang`**, with `--css` only, is the language where no `lang` attribute gives one. A server or a `<meta>` can set
 it, so without this option it is open there. `""` is none.

@@ -11,8 +11,10 @@ const webref = readFileSync(require.resolve("@webref/css/css.json"), "utf8");
 const { types, properties, atrules } = require("css-tree/definition-syntax-data").default ?? require("css-tree/definition-syntax-data");
 const tree = JSON.stringify([types, properties, atrules]);
 const idents = (text) => new Set(text.toLowerCase().match(/[a-z](?:[a-z0-9-]*[a-z0-9])?/g).filter((w) => w.length < 40));
-// The last one is from an old draft, and WebKit still takes it.
-const words = [...new Set([...idents(webref), ...idents(tree), "horizontal-bt"])].sort();
+// Those of features and states that only one browser has, or that are in other
+// specifications. The first is from an old draft, and WebKit still takes it.
+const MORE = ["horizontal-bt", "window-controls-overlay", "borderless", "tabbed", "folded", "continuous", "window-inactive", "increment", "decrement", "double-button", "single-button", "no-button", "corner-present", "stretch", "grid-lanes", "masonry", "ink", "links", "tabs", "anchored"];
+const words = [...new Set([...idents(webref), ...idents(tree), ...MORE])].sort();
 // Words that can be part of a value, not those of explanations.
 const syntaxes = JSON.stringify([Object.values(types), Object.values(properties)]);
 const parts = [...new Set([...idents(syntaxes), ...idents(JSON.stringify(JSON.parse(webref), (k, v) => (k === "prose" || k === "href" ? undefined : v)))])];
@@ -112,6 +114,7 @@ const grammar = (syntax, open = []) => {
   if (new Set(open).size < open.length) return ANY;
   return read(definitionSyntax.parse(syntax));
 };
+written["scroll-marker-group"] = "none | [ [ before | after ] || [ links | tabs ] ]";
 const grammars = new Map(Object.entries(written).map(([p, syntax]) => [p, grammar(syntax)]));
 
 // The same for features of media and containers. The order is that of the
@@ -119,10 +122,30 @@ const grammars = new Map(Object.entries(written).map(([p, syntax]) => [p, gramma
 const TAKES = { number: "1", length: "1px", zero: "0", ratio: "1 / 2", resolution: "2dppx" };
 const features = (name) => {
   const own = atRules.find((a) => a.name === `@${name}`).descriptors.map((d) => d.name).filter((n) => n !== "fallback");
+  if (name === "media") own.push("device-posture", "-moz-device-pixel-ratio");
   return [...own, ...own.flatMap((n) => ["min", "max"].map((m) => (n.startsWith("-webkit-") ? n.replace("-webkit-", `-webkit-${m}-`) : `${m}-${n}`)))];
 };
 
-const probe = ({ words, maybe, parts, pseudos, KINDS, GROUPS, TAKES, media, container }) => {
+// One use of each function, to see which of them every browser has.
+const CALLS = {
+  color: ["rgb(1 2 3)", "rgba(1, 2, 3, 0.5)", "hsl(1 2% 3%)", "hsla(1, 2%, 3%, 0.5)", "hwb(1 2% 3%)", "lab(50% 1 1)", "lch(50% 1 1)", "oklab(0.5 0.1 0.1)", "oklch(0.5 0.1 1)", "color(srgb 1 1 1)", "color-mix(in srgb, red, blue)", "light-dark(red, blue)", "contrast-color(red)", "device-cmyk(0 0 0 0)", "alpha(from red / 0.5)"],
+  width: ["var(--a)", "env(a, 1px)", "calc(1px + 1%)", "min(1px, 2px)", "max(1px, 2px)", "clamp(1px, 2px, 3px)", "round(1px, 2px)", "mod(5px, 2px)", "rem(5px, 2px)", "abs(1px)", "hypot(1px, 1px)", "calc-size(auto, size)", "anchor-size(width)", "fit-content(1px)", "attr(data-a type(<length>), 1px)", "random(1px, 2px)", "if(else: 1px)"],
+  opacity: ["sign(1px)", "sin(1)", "cos(1)", "tan(1)", "sqrt(1)", "pow(1, 2)", "exp(1)", "log(2)", "progress(1, 0, 2)", "sibling-index()", "sibling-count()"],
+  rotate: ["asin(1)", "acos(1)", "atan(1)", "atan2(1, 1)"],
+  "background-image": ["url(a)", "src('a')", "linear-gradient(red, blue)", "radial-gradient(red, blue)", "conic-gradient(red, blue)", "repeating-linear-gradient(red, blue)", "repeating-radial-gradient(red, blue)", "repeating-conic-gradient(red, blue)", 'image-set("a" 1x)', "cross-fade(url(a), url(b), 50%)", "element(#a)", "paint(a)", "image(red)"],
+  transform: ["matrix(1, 0, 0, 1, 0, 0)", "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)", "perspective(1px)", "translate(1px)", "translatex(1px)", "translatey(1px)", "translatez(1px)", "translate3d(1px, 1px, 1px)", "rotate(1deg)", "rotatex(1deg)", "rotatey(1deg)", "rotatez(1deg)", "rotate3d(1, 1, 1, 1deg)", "scale(2)", "scalex(2)", "scaley(2)", "scalez(2)", "scale3d(1, 1, 1)", "skew(1deg)", "skewx(1deg)", "skewy(1deg)"],
+  filter: ["blur(1px)", "brightness(1)", "contrast(1)", "drop-shadow(1px 1px)", "grayscale(1)", "hue-rotate(1deg)", "invert(1)", "opacity(1)", "saturate(1)", "sepia(1)"],
+  "transition-timing-function": ["cubic-bezier(0, 0, 1, 1)", "steps(2)", "linear(0, 1)"],
+  "clip-path": ["circle(1px)", "ellipse(1px 1px)", "inset(1px)", "polygon(0 0, 1px 1px)", 'path("M0 0L1 1")', "rect(1px 1px 1px 1px)", "xywh(1px 1px 1px 1px)", "shape(from 0 0, line to 1px 1px)"],
+  "grid-template-columns": ["minmax(1px, 1fr)", "repeat(2, 1px)"],
+  content: ["counter(a)", 'counters(a, "b")', "attr(a)"],
+  "offset-path": ["ray(1deg)"],
+  "list-style-type": ['symbols("a")'],
+  "animation-timeline": ["scroll()", "view()"],
+  top: ["anchor(top)"],
+};
+
+const probe = ({ words, maybe, parts, pseudos, KINDS, GROUPS, CALLS, TAKES, media, container }) => {
   const el = document.createElement("div");
   const names = new Set();
   for (const key in el.style) {
@@ -182,14 +205,15 @@ const probe = ({ words, maybe, parts, pseudos, KINDS, GROUPS, TAKES, media, cont
       return [at, list.filter((l) => l[1].length)];
     }),
   );
-  return { conditions, out, partners: [...partners], units, classes: after(":"), elements: after("::") };
+  const calls = Object.entries(CALLS).flatMap(([p, l]) => l.filter((v) => CSS.supports(p, v)).map((v) => v.split("(")[0]));
+  return { conditions, out, partners: [...partners], units, calls, classes: after(":"), elements: after("::") };
 };
 
 const results = await Promise.all(
   [chromium, firefox, webkit].map(async (type) => {
     const browser = await type.launch();
     const page = await browser.newPage();
-    const data = await page.evaluate(probe, { words, maybe, parts, pseudos, KINDS, GROUPS, TAKES, media: features("media"), container: features("container") });
+    const data = await page.evaluate(probe, { words, maybe, parts, pseudos, KINDS, GROUPS, CALLS, TAKES, media: features("media"), container: features("container") });
     const label = `${type.name()} ${browser.version()}`;
     await browser.close();
     return { label, ...data };
@@ -251,6 +275,17 @@ const conditions = (at) => {
   const flags = (e) => [...Object.keys(TAKES), "alone", "range"].reduce((n, k, i) => n | (e.takes.has(k) ? 1 << i : 0), 0);
   return [...all].sort((a, b) => byName(a[0], b[0])).map(([n, e]) => `    (${JSON.stringify(n)}, ${flags(e)}, ${JSON.stringify([...e.own].sort(byName).join(" "))}),`).join("\n");
 };
+// What only some of the browsers take. Nothing is known of the kinds of parts.
+const common = (of) => results.map((r) => new Set(of(r))).reduce((a, b) => new Set([...a].filter((x) => b.has(x))));
+const some = rows.flatMap((_, i) => {
+  const p = [...table.keys()].sort(byName)[i];
+  const those = results.map((r) => r.out[p]);
+  if (those.includes(undefined)) return [];
+  const not = (all) => [...new Set(all.flat())].filter((x) => !all.every((l) => l.includes(x))).sort(byName);
+  const [kinds, own] = [not(those.map((d) => d.kinds)), not(those.map((d) => d.own))];
+  const flags = [...Object.keys(KINDS), ...Object.keys(GROUPS)].reduce((n, k, i) => n | (kinds.includes(k) ? 1 << i : 0), 0);
+  return flags || own.length ? [`    (${JSON.stringify(p)}, ${flags}, ${JSON.stringify(own.join(" "))}),`] : [];
+});
 const list = (name, doc, items) => `/// ${doc}\n#[rustfmt::skip]\npub static ${name}: &[&str] = &[${[...new Set(items)].sort(byName).map((i) => JSON.stringify(i)).join(", ")}];\n`;
 
 writeFileSync(
@@ -272,6 +307,16 @@ pub static WORDS: &[&str] = &[
 ${lists.map((l) => `    ${JSON.stringify(l)},`).join("\n")}
 ];
 
+/// Kinds of values and keywords that only some of the browsers take, for
+/// properties that all of them have.
+#[rustfmt::skip]
+pub static SOME: &[(&str, u32, &str)] = &[
+${some.join("\n")}
+];
+
+${list("SOME_PROPERTIES", "Properties that only some of the browsers have.", [...table.keys()].filter((p) => results.some((r) => !r.out[p])))}
+${list("EVERY_UNIT", "Units that all of the browsers have.", [...common((r) => r.units), "dpi", "dpcm", "dppx", "x"])}
+${list("EVERY_FUNCTION", "Functions that all of the browsers have.", common((r) => r.calls))}
 ${list("WIDE", "Keywords of every property.", wide)}
 ${list("COLORS", "Keywords of every property that takes a color.", colors)}
 ${list("KNOWN", "Words that some property takes, perhaps only next to others.", known)}

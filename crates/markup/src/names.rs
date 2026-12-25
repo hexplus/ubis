@@ -19,6 +19,9 @@ pub fn origins(file: &str, from: &str) -> Vec<String> {
         ".js",
         ".ts",
         ".mjs",
+        ".cjs",
+        ".mts",
+        ".cts",
         ".jsx",
         ".tsx",
         ".vue",
@@ -32,7 +35,13 @@ pub fn origins(file: &str, from: &str) -> Vec<String> {
     ];
     let mut out: Vec<String> = ends.iter().map(|e| format!("{origin}{e}")).collect();
     // TypeScript is imported by the name of what it will be.
-    for (js, ts) in [(".js", ".ts"), (".js", ".tsx"), (".jsx", ".tsx")] {
+    for (js, ts) in [
+        (".js", ".ts"),
+        (".js", ".tsx"),
+        (".jsx", ".tsx"),
+        (".mjs", ".mts"),
+        (".cjs", ".cts"),
+    ] {
         out.extend(origin.strip_suffix(js).map(|o| format!("{o}{ts}")));
     }
     out

@@ -6,15 +6,16 @@
 use crate::diagnostic::{Diagnostic, Edit, Fix, Severity, distance, suggest};
 use crate::matching::unknown_pseudos;
 use crate::validity_data::{
-    AT_RULES, COLORS, FUNCTIONS, KNOWN, PROPERTIES, PSEUDO_CLASSES, PSEUDO_ELEMENTS, SPECIFIED,
-    SPECIFIED_PSEUDOS, UNITS, WIDE, WORDS,
+    AT_RULES, COLORS, EVERY_FUNCTION, EVERY_UNIT, FUNCTIONS, KNOWN, PROPERTIES, PSEUDO_CLASSES,
+    PSEUDO_ELEMENTS, SOME, SOME_PROPERTIES, SPECIFIED, SPECIFIED_PSEUDOS, UNITS, WIDE, WORDS,
 };
 use crate::{at_rules, conditions, grammar};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use ubis_cascade::Tri;
 use ubis_cascade::property::write_set;
 use ubis_syntax::{
-    Declaration, Item, Kind, Sheet, Span, Token, lex, normalize, selector::parse_list,
+    Declaration, Item, Kind, Sheet, Span, Token, lex, normalize,
+    selector::{parse_list, parse_scoped},
 };
 
 /// The kinds of a value, as bits in [`PROPERTIES`].
@@ -135,6 +136,10 @@ struct Checker<'a> {
     /// In a recipe, where the compiler reports selectors it cannot read.
     recipe: bool,
     keyframe: bool,
+    /// Directly in `@scope`, or in a group there.
+    scoped: bool,
+    /// What `@value` of CSS Modules defines. It can stand for anything.
+    values: HashSet<&'a str>,
 }
 
 /// Properties, values and selectors in style rules, and names of at-rules.
@@ -148,9 +153,32 @@ pub fn check(source: usize, src: &str, sheet: &Sheet, ours: &[&str], out: &mut V
         seen: HashMap::new(),
         recipe: false,
         keyframe: false,
+        scoped: false,
+        values: values(sheet),
     };
     c.items(&sheet.items, Place::Rules, ours, &mut Vec::new());
     out.extend(c.found);
+}
+
+/// `@value a: 1px, b: 2px;` and `@value a, b as c from "./d.css";`
+fn values(sheet: &Sheet) -> HashSet<&str> {
+    let mut out = HashSet::new();
+    for item in &sheet.items {
+        let Item::At(r) = item else { continue };
+        if r.name != "value" {
+            continue;
+        }
+        for t in &sheet.tokens[r.prelude_tokens.clone()] {
+            match &t.kind {
+                Kind::Ident(w) => {
+                    out.insert(w.as_str());
+                }
+                Kind::Colon => break,
+                _ => {}
+            }
+        }
+    }
+    out
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -164,13 +192,21 @@ enum Place {
     Other,
 }
 
+/// What a selector is relative to.
+#[derive(Clone, Copy)]
+enum Around {
+    Nothing,
+    Rule,
+    Scope,
+}
+
 impl<'a> Checker<'a> {
     /// `tested` are the conditions of the `@supports` around: whoever asks
     /// knows that not every browser takes it.
     fn items(&mut self, items: &'a [Item], place: Place, ours: &[&str], tested: &mut Vec<&'a str>) {
         for item in items {
             match item {
-                Item::Declaration(d) if place == Place::Style => {
+                Item::Declaration(d) if place == Place::Style || self.scoped => {
                     if self.keyframe && d.important {
                         let p = at_rules::important(d, self.src);
                         self.problems(vec![p]);
@@ -180,14 +216,26 @@ impl<'a> Checker<'a> {
                         self.declaration(d);
                     }
                 }
+                // Names that a CSS Module gives and takes.
+                Item::Style(r)
+                    if place == Place::Rules && {
+                        let text = r.prelude.of(self.src).trim();
+                        text == ":export" || text.starts_with(":import(")
+                    } => {}
                 Item::Style(r) => {
                     // One with a `;` in it is reported as broken syntax.
                     let broken = self.sheet.tokens[r.prelude_tokens.clone()]
                         .iter()
                         .any(|t| t.kind == Kind::Semicolon);
                     if matches!(place, Place::Rules | Place::Style) && !broken {
-                        self.selector(r.prelude, place == Place::Style);
+                        let around = match place {
+                            _ if self.scoped => Around::Scope,
+                            Place::Style => Around::Rule,
+                            _ => Around::Nothing,
+                        };
+                        self.selector(r.prelude, around);
                     }
+                    let scoped = std::mem::take(&mut self.scoped);
                     let outer = self.keyframe;
                     if place == Place::Keyframes && !broken {
                         self.keyframe = true;
@@ -200,12 +248,15 @@ impl<'a> Checker<'a> {
                     };
                     self.items(&r.items, inner, ours, tested);
                     self.keyframe = outer;
+                    self.scoped = scoped;
                 }
                 Item::At(r) => {
                     let name = r.name.as_str();
                     if matches!(place, Place::Rules | Place::Style) {
                         let text = r.prelude.of(self.src);
-                        self.problems(conditions::check(name, text, r.prelude.start));
+                        if !self.replaced(&self.sheet.tokens[r.prelude_tokens.clone()]) {
+                            self.problems(conditions::check(name, text, r.prelude.start));
+                        }
                         // A recipe has rules of its own for this.
                         let styled = place == Place::Style && !self.recipe;
                         self.problems(at_rules::check(r, styled, self.src));
@@ -229,14 +280,24 @@ impl<'a> Checker<'a> {
                     {
                         self.at_rule(name, r.name_span);
                     }
-                    let outer = self.recipe;
+                    let outer = (self.recipe, self.scoped);
                     self.recipe |= name == "recipe" && inner == Place::Style;
+                    self.scoped |= name == "scope";
                     self.items(&r.items, inner, ours, tested);
-                    self.recipe = outer;
+                    (self.recipe, self.scoped) = outer;
                 }
                 _ => {}
             }
         }
+    }
+
+    /// Does a tool put something else here, such as Tailwind for `theme(…)`?
+    fn replaced(&self, tokens: &[Token]) -> bool {
+        tokens.iter().any(|t| match &t.kind {
+            Kind::Ident(w) => self.values.contains(w.as_str()),
+            Kind::Function(f) => matches!(f.as_str(), "theme" | "--theme" | "screen"),
+            _ => false,
+        })
     }
 
     /// Report it, or count it if the same was said before.
@@ -279,12 +340,19 @@ impl<'a> Checker<'a> {
         });
     }
 
-    fn selector(&mut self, prelude: Span, nested: bool) {
+    fn selector(&mut self, prelude: Span, around: Around) {
         let text = prelude.of(self.src);
-        // Any parent will do: only the names are looked at.
-        let parent = nested.then(|| parse_list(".x", None).unwrap_or_default());
         let source = self.source;
-        let list = match parse_list(text, parent.as_deref()) {
+        let list = match around {
+            Around::Nothing => parse_list(text, None),
+            // Any parent will do: only the names are looked at.
+            Around::Rule => {
+                let parent = parse_list(".x", None).unwrap_or_default();
+                parse_list(text, Some(&parent))
+            }
+            Around::Scope => parse_scoped(text),
+        };
+        let list = match list {
             Ok(l) => l,
             Err(e) if e.invalid && !self.recipe => {
                 let m = format!(
@@ -375,6 +443,9 @@ impl<'a> Checker<'a> {
         };
         let (_, takes, among, words) = PROPERTIES[i];
         let tokens = &self.sheet.tokens[d.value_tokens.clone()];
+        if !self.values.is_empty() && self.replaced(tokens) {
+            return;
+        }
         let Some(mut problem) = judge(
             &d.name,
             (takes, among),
@@ -456,6 +527,59 @@ pub fn accepted(name: &str, value: &str) -> Tri {
         Some(p) if p.certain => Tri::No,
         Some(_) => Tri::Unknown,
     }
+}
+
+/// Does nothing speak against every tested browser taking this declaration, if
+/// [`accepted`] says that one does? `name` is left out if only the value
+/// matters.
+pub fn everywhere(name: &str, value: &str) -> bool {
+    if name.starts_with("--") {
+        return true;
+    }
+    let every = |list: &[&str], x: &str| list.binary_search(&x).is_ok();
+    let known = PROPERTIES.binary_search_by_key(&name, |p| p.0).is_ok();
+    if !known || every(SOME_PROPERTIES, name) {
+        return false;
+    }
+    everywhere_value(name, value)
+}
+
+/// The same for the value alone.
+pub fn everywhere_value(name: &str, value: &str) -> bool {
+    if name.starts_with("--") {
+        return true;
+    }
+    let every = |list: &[&str], x: &str| list.binary_search(&x).is_ok();
+    // What a part does not take, the whole does not either.
+    let whole = write_set(name).unwrap_or_default();
+    let of = |p: &&str| {
+        let i = SOME.binary_search_by_key(p, |s| s.0).ok()?;
+        Some((SOME[i].1, SOME[i].2))
+    };
+    let some: Vec<(u32, &str)> = whole.iter().chain([&name]).filter_map(of).collect();
+    let tokens = lex(value).tokens;
+    let alone = tokens
+        .iter()
+        .filter(|t| !matches!(t.kind, Kind::Whitespace | Kind::Comment));
+    let alone = alone.count() == 1;
+    let own = SOME.binary_search_by_key(&name, |s| s.0);
+    let kinds = own.map_or(0, |i| if alone { SOME[i].1 } else { 0 });
+    tokens.iter().all(|t| match &t.kind {
+        Kind::Ident(w) => {
+            let w = w.to_ascii_lowercase();
+            let prefixed = w.starts_with('-') && !w.starts_with("--");
+            !prefixed && !some.iter().any(|(_, l)| l.split(' ').any(|k| k == w))
+        }
+        Kind::Function(f) => {
+            let f = f.to_ascii_lowercase();
+            f.starts_with("--") || every(EVERY_FUNCTION, &f)
+        }
+        Kind::Dimension(_, u) => every(EVERY_UNIT, &u.to_ascii_lowercase()),
+        Kind::String(_) => kinds & STRING == 0,
+        Kind::Number(_) => kinds & NUMBER == 0,
+        Kind::Percentage => kinds & PERCENTAGE == 0,
+        _ => true,
+    })
 }
 
 /// Is this certainly a value that browsers take? For simple ones only; not a
@@ -1080,17 +1204,19 @@ fn wrong_argument<'t>(
         return Some((t, m, Some(meant)));
     }
     // Words first, as they say more.
-    for term in parts
-        .iter()
-        .flat_map(|p| p.split(|t| matches!(t.kind, Kind::Delim('+' | '-'))))
-    {
-        if let [t] = term[..]
-            && let Kind::Ident(w) = &t.kind
-            && words
-            && !w.starts_with('-')
-            && !CONSTANTS.contains(&&*w.to_ascii_lowercase())
-        {
-            return Some((t, format!("`{w}` cannot be part of `{name}()`"), None));
+    for (i, part) in parts.iter().enumerate() {
+        // `clamp(1rem, 10cqi, none)`
+        let open = |w: &str| name == "clamp" && i != 1 && w.eq_ignore_ascii_case("none");
+        for term in part.split(|t| matches!(t.kind, Kind::Delim('+' | '-'))) {
+            if let [t] = term[..]
+                && let Kind::Ident(w) = &t.kind
+                && words
+                && !w.starts_with('-')
+                && !CONSTANTS.contains(&&*w.to_ascii_lowercase())
+                && !open(w)
+            {
+                return Some((t, format!("`{w}` cannot be part of `{name}()`"), None));
+            }
         }
     }
     let (bare, sized) = mixed(whole).err()?;
@@ -1468,6 +1594,81 @@ mod tests {
             one("@meda print { }"),
             ("UB0008", "did you mean `media`?".into())
         );
+    }
+
+    #[test]
+    fn values_and_features_of_today() {
+        for css in [
+            "a{width: clamp(1rem, 10cqi, none)}",
+            "a{clip-path: shape(from 0 0, line to 1px 1px)}",
+            "a{offset-path: shape(from 0 0, line to 1px 1px)}",
+            "a{background-image: light-dark(none, url(b.png))}",
+            "a{background: linear-gradient(red, blue) border-box text}",
+            "a{list-style-type: symbols('*' '+')}",
+            "a{clip-path: ellipse(closest-side 20% at 30% 40%)}",
+            "a{position-try-fallbacks: flip-y flip-x}",
+            "a{animation-range: scroll 10%}",
+            "a{container-type: inline-size scroll-state}",
+            "a{initial-letter: 2 drop}",
+            "a{display: inline grid-lanes}",
+            "a{background-blend-mode: plus-lighter}",
+            "a{clip-path: polygon(round 5px, 0 0, 10px 10px, 0 100%)}",
+            "a{display: inline math}",
+            "a{scroll-marker-group: after links}",
+            "a{container-type: size anchored}",
+            "a{width: calc-mix(50%, 1px, 2px)}",
+            "a{text-decoration-skip: ink}",
+            "a::selection:window-inactive{color: red}",
+            "@media (display-mode: window-controls-overlay) or (device-posture: folded){}",
+            "@media (min--moz-device-pixel-ratio: 1.5){}",
+        ] {
+            let list = found(css);
+            assert!(list.is_empty(), "{css}: {list:#?}");
+        }
+        for css in [
+            "a{width: clamp(1rem, none, 2rem)}",
+            "a{width: min(1rem, none)}",
+            "a{display: inline grid-lane}",
+            "a{container-type: inline-size scroll}",
+        ] {
+            assert_eq!(found(css).len(), 1, "{css}");
+        }
+    }
+
+    #[test]
+    fn what_other_tools_replace() {
+        for css in [
+            "@value primary: red; @value a, b as c from './x.css'; a{color: primary; margin: c}",
+            "@value md from './x.css'; @media md{a{color: red}}",
+            ":export{ gap: primaryGap; Other: 1 } :import('./x.css'){ a: b } a{color: red}",
+            "@media (width >= theme(--breakpoint-sm)){}",
+        ] {
+            let mut list = found(css);
+            // Whoever checks a whole project knows this at-rule.
+            list.retain(|d| d.code != "UB0008");
+            assert!(list.is_empty(), "{css}: {list:#?}");
+        }
+        let list = found("@value primary: red; a{color: primry}");
+        assert!(list.iter().any(|d| d.code == "UB0005"));
+    }
+
+    #[test]
+    fn what_every_browser_takes() {
+        for (name, value, want) in [
+            ("width", "10px", true),
+            ("width", "stretch", false),
+            ("width", "-moz-available", false),
+            ("width", "calc(1px + 2cqw)", true),
+            ("width", "calc-size(auto, size)", false),
+            ("display", "inline flex", true),
+            ("display", "inline grid-lanes", false),
+            ("animation", "a 1s", true),
+            ("-webkit-box-reflect", "below", false),
+            ("--a", "whatever", true),
+            ("nothing", "1px", false),
+        ] {
+            assert_eq!(everywhere(name, value), want, "{name}: {value}");
+        }
     }
 
     #[test]

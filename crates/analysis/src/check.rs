@@ -76,6 +76,16 @@ pub fn analyze_linked(linked: &Linked, levels: &Severities, more: Vec<Diagnostic
 }
 
 pub fn syntax(source: usize, sheet: &Sheet, out: &mut Vec<Diagnostic>) {
+    // `--color-*: initial`, with which Tailwind clears its theme.
+    fn clears(sheet: &Sheet, item: &Item) -> bool {
+        let first = sheet
+            .tokens
+            .partition_point(|t| t.span.start < item.span().start);
+        let mut kinds = sheet.tokens[first..].iter().map(|t| &t.kind);
+        matches!(item, Item::Invalid(_))
+            && matches!(kinds.next(), Some(Kind::Ident(n)) if n.starts_with("--"))
+            && matches!(kinds.next(), Some(Kind::Delim('*')))
+    }
     fn walk(source: usize, sheet: &Sheet, items: &[Item], out: &mut Vec<Diagnostic>) {
         for item in items {
             match item {
@@ -99,6 +109,10 @@ pub fn syntax(source: usize, sheet: &Sheet, out: &mut Vec<Diagnostic>) {
                         ));
                     }
                     walk(source, sheet, &r.items, out);
+                }
+                Item::At(r) if r.name == "theme" => {
+                    let own = r.items.iter().filter(|i| !clears(sheet, i)).cloned();
+                    walk(source, sheet, &own.collect::<Vec<_>>(), out);
                 }
                 Item::At(r) => walk(source, sheet, &r.items, out),
                 Item::Declaration(_) => {}
@@ -418,6 +432,10 @@ mod tests {
         assert_eq!(codes(".a:not(.a){color:red}"), ["UB3003"]);
         assert_eq!(codes(".a{color:var(--x)}"), ["UB3004"]);
         assert_eq!(codes(".a{oops}"), ["UB0001"]);
+        assert_eq!(
+            codes("@theme{--color-*:initial;--*:initial;oops}"),
+            ["UB0008", "UB0001"]
+        );
         assert_eq!(codes(".a{animation: 1s fadein}"), ["UB3006"]);
         assert_eq!(codes("@keyframes x{} .a{animation-name: x, y}"), ["UB3006"]);
     }

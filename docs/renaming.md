@@ -49,7 +49,8 @@ In [editors](editors.md), rename the word under the cursor.
 A place is changed if it certainly means this name:
 
 - selectors, also in `@scope`, `:global()` and `[class~="btn"]`; `@apply`, `composes`, `@keyframes`, `animation`,
-  `var()`, `@property` and `@container style()`
+  `var()`, `@property`, the parameters of `@function`, and `@container style()`
+- `--gap` in `style` attributes, also with expressions, and `style:--gap` in Svelte
 - `class` and `className`, the strings and conditions in them, and variables that go nowhere else; `class:btn` in
   Svelte and lists in Vue
 - `id`, `for`, `href="#top"`, `aria-labelledby` and other attributes for IDs
@@ -66,12 +67,15 @@ These are listed and stay as they are:
 | Another string or attribute that has the word, such as `{ base: "btn" }` or `data-target=".btn"` | Changed |
 | `` `btn-${size}` `` or `"btn-" + size`, which can become the name | Stays |
 | `[class^="btn"]`, which looks at the text of the attribute | Stays |
+| `const kinds = { btn: on }` or `kinds.btn = on`, where `kinds` may give classes | Changed |
+| `<Transition name="fade">` in Vue and `classNames="fade"` in React, for `.fade-enter-active` | Stays |
 | `styles[name]`, which may take any name of a CSS Module | Stays |
+| `require()`, `import()` and `export … from` with a CSS Module, which are not followed | Stays |
 | CSS that a tool wrote, with a [source map](checking.md#what-is-read): the line names the file to change | Stays |
 
-Comments, text between tags, and addresses of files are not looked at. Sass, Less and other languages are not read; a
-note says how many of their files there are. Names in files that git ignores, in databases and on other sites are not
-known.
+Comments, text between tags, and addresses of files are not looked at. Sass, Less and other languages for styles are not
+read, nor are pages in MDX, PHP, Pug and other languages for templates; a note says how many of their files there are.
+Names in SVG files, in files that git ignores, in databases and on other sites are not known.
 
 ## What it refuses
 

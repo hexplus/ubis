@@ -4,12 +4,13 @@ use ubis_analysis::Source;
 use ubis_syntax::Span;
 
 /// Files that are read as markup.
-pub const SUFFIXES: [&str; 10] = [
-    ".html", ".htm", ".jsx", ".tsx", ".js", ".mjs", ".ts", ".vue", ".svelte", ".astro",
+pub const SUFFIXES: [&str; 13] = [
+    ".html", ".htm", ".jsx", ".tsx", ".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".vue",
+    ".svelte", ".astro",
 ];
 
 pub fn script(file: &Source) -> bool {
-    [".js", ".mjs", ".ts", ".jsx", ".tsx"]
+    [".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".jsx", ".tsx"]
         .iter()
         .any(|e| file.path.ends_with(e))
 }
@@ -77,11 +78,11 @@ pub fn scan(src: &str, script: bool) -> Vec<Element> {
                     out.push(e);
                 }
                 if !script
-                    && let Some(n @ ("script" | "style")) = name
+                    && let Some(n) = name.filter(|n| raw_text(n))
                     && b[i - 1] == b'>'
                     && b[i - 2] != b'/'
                 {
-                    i = find(i, &format!("</{n}")).unwrap_or(b.len());
+                    i = end_tag(src, i, n);
                 }
             }
         } else if script && (rest.starts_with(b"class") || rest.starts_with(b"className")) {
@@ -93,6 +94,31 @@ pub fn scan(src: &str, script: bool) -> Vec<Element> {
         }
     }
     out
+}
+
+/// Is what is in this element text for browsers, whatever it looks like? The
+/// name is as it was written: `<Title>` is a component.
+pub fn raw_text(name: &str) -> bool {
+    const RAW: [&str; 8] = [
+        "script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes",
+    ];
+    let one_case = !name.bytes().any(|c| c.is_ascii_uppercase())
+        || !name.bytes().any(|c| c.is_ascii_lowercase());
+    one_case && RAW.iter().any(|r| name.eq_ignore_ascii_case(r))
+}
+
+/// Where `</name` comes, in any case.
+pub fn end_tag(src: &str, from: usize, name: &str) -> usize {
+    let mut i = from;
+    while let Some(p) = src[i..].find("</") {
+        i += p;
+        let after = src.as_bytes().get(i + 2..i + 2 + name.len());
+        if after.is_some_and(|a| a.eq_ignore_ascii_case(name.as_bytes())) {
+            return i;
+        }
+        i += 2;
+    }
+    src.len()
 }
 
 pub fn skip_space(b: &[u8], mut i: usize) -> usize {

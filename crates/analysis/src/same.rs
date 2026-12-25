@@ -7,7 +7,7 @@
 //! still not matter; nothing is said to be the same without proof.
 
 use crate::imports::{Import, Linked};
-use crate::ir::{Ir, NOT_LOADED, Unmodeled, build_imported};
+use crate::ir::{Ir, NOT_LOADED, Unmodeled, build_imported, differs};
 use crate::matching::valid;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use ubis_cascade::Tri;
@@ -98,13 +98,18 @@ pub fn differences(old: &Linked, new: &Linked) -> Result<Vec<Difference>, String
     }
     // It goes back to the rule before, so it matters which declarations are
     // together in one.
+    let texts =
+        |l: &Linked| -> Vec<String> { l.sources.iter().map(|s| normalize(&s.text)).collect() };
     if old.sheets.iter().chain(&new.sheets).any(reverts) {
-        let texts =
-            |l: &Linked| -> Vec<String> { l.sources.iter().map(|s| normalize(&s.text)).collect() };
         return match texts(old) == texts(new) && old.links == new.links {
             true => Ok(Vec::new()),
             false => Err("`revert-rule` is used, which depends on how rules are divided".into()),
         };
+    }
+    let mut all = old.sheets.iter().chain(&new.sheets);
+    if texts(old) != texts(new) && all.any(|s| differs(&s.items, s, false)) {
+        let why = "declarations in a group in `@scope`, or something broken there, are read differently by browsers";
+        return Err(why.into());
     }
     let (a, b) = (Parts::new(old)?, Parts::new(new)?);
     let mut out = Vec::new();
@@ -686,7 +691,7 @@ impl Walk<'_> {
         let src = &self.linked.sources[source].text;
         for item in items {
             match item {
-                Item::Declaration(_) if styled => {}
+                Item::Declaration(_) => {}
                 Item::Style(r) => {
                     let head = normalize(r.prelude.of(src));
                     // An element can have a `::before` without any styles.
@@ -720,13 +725,11 @@ impl Walk<'_> {
                         }
                     }
                 }
-                other => {
-                    let text = normalize(other.span().of(src));
+                Item::Invalid(other) => {
+                    let text = normalize(other.span.of(src));
                     if !text.trim_matches(';').trim().is_empty() {
-                        // In `@scope` a declaration can stand by itself.
-                        let alone = matches!(other, Item::Declaration(_));
                         let text = format!("{around}{text}");
-                        self.add(source, "alone", text, other.span(), alone);
+                        self.add(source, "alone", text, other.span, false);
                     }
                 }
             }
@@ -778,6 +781,10 @@ mod tests {
             (".a{top:0}.b{left:0}", ".b { left: 0 }\n.a { top: 0; }"),
             (".a,.b{top:0}", ".b{top:0}.a{top:0}"),
             (".a{top:0;top:1px;top:0}", ".a{top:1px;top:0}"),
+            (
+                "@scope (.p){color:red;.c{top:0}}",
+                "@scope (.p){.c{top:0}color:red}",
+            ),
             // Never on one element.
             (
                 ".a::before{top:0}.a{top:1px}",

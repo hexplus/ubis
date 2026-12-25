@@ -26,13 +26,35 @@ const OURS = {
   ...Object.fromEntries(["align-content", "align-items", "align-self", "justify-items", "justify-self"].map((p) => [p, "<ident>{1,3}"])),
   ...Object.fromEntries(["place-content", "place-items", "place-self"].map((p) => [p, "<ident>{1,6}"])),
   "tab-size": "<number [0,∞]> | <length [0,∞]>",
+  // What is newer than the grammars.
+  "container-type": "normal | [ [ size | inline-size ] || scroll-state || anchored ]",
+  "scroll-marker-group": "none | [ [ before | after ] || [ links | tabs ] ]",
+  "initial-letter": "normal | [ <number> && [ drop | raise ] ] | [ <number> <integer>? ]",
+  "background-blend-mode": "[ <blend-mode> | plus-lighter ]#",
+};
+const known = (name) => definitionSyntax.generate(csstree.lexer.types[name].syntax);
+const TYPES = {
+  // One that is only for old browsers.
+  "shape()": "shape( <any-value> )",
+  "basic-shape": `${known("basic-shape")} | <shape()>`,
+  "ellipse()": "ellipse( [ <length-percentage [0,∞]> | closest-side | farthest-side | closest-corner | farthest-corner ]{0,2} [ at <position> ]? )",
+  "polygon()": "polygon( [ [ <'fill-rule'> || [ round <length [0,∞]> ] ] , ]? [ <length-percentage> <length-percentage> ]# )",
+  "light-dark()": "light-dark( <any-value> )",
+  image: `${known("image")} | <light-dark()>`,
+  "layer-box": "<visual-box> | text | border-area",
+  "bg-layer": known("bg-layer").replace("<visual-box> || <visual-box>", "<visual-box> || <layer-box>"),
+  "final-bg-layer": known("final-bg-layer").replace("<visual-box> || <visual-box>", "<visual-box> || <layer-box>"),
+  "counter-style": "<counter-style-name> | symbols( <any-value> )",
+  "try-tactic": "flip-block || flip-inline || flip-start || flip-x || flip-y",
+  "timeline-range-name": `${known("timeline-range-name")} | scroll`,
+  "display-inside": `${known("display-inside")} | grid-lanes | math`,
 };
 // Less than nothing is no width or size.
 const SIZES = {
   "line-width": "<length [0,∞]> | thin | medium | thick | hairline",
   "bg-size": "[ <length-percentage [0,∞]> | auto ]{1,2} | cover | contain",
 };
-const { lexer } = csstree.fork({ types: SIZES, properties: { ...Object.fromEntries(missing.map((p) => [p.name, p.value])), ...OURS } });
+const { lexer } = csstree.fork({ types: { ...SIZES, ...TYPES }, properties: { ...Object.fromEntries(missing.map((p) => [p.name, p.value])), ...OURS } });
 
 // --- The trees, as numbered nodes. The names are those of `Node` in grammar.rs.
 
@@ -151,12 +173,23 @@ const PARTS = [
   "cubic-bezier(0, 0, 1, 1)", "steps(2, end)", "steps(3)", "fit-content(2px)", "minmax(1px, 1fr)", "repeat(2, 1fr)", "repeat(auto-fill, 1px)", "circle(1px)", "inset(1px round 2px)", "polygon(0 0, 1px 1px)",
   "[a]", "counter(a)", "counters(a, '.')", "/", ",", "/", ",",
 ];
+// What random values hardly ever have. Math and other functions that can stand
+// for any value are not here: grammar.rs knows them.
+const NEW = [
+  "polygon(round 5px, 0 0, 10px 10px)", "polygon(evenodd, 0 0, 10px 10px)", "polygon(evenodd round 5px, 0 0, 10px 10px)", "inline math", "after links", "size anchored", "ink",
+  "shape(from 0 0, line to 1px 1px)", "ellipse(closest-side 20% at 30% 40%)", "ellipse(1px 2px)", "circle(closest-side at left 1px top 2px)", "light-dark(red, blue)", "light-dark(none, url(b.png))",
+  'symbols("*" "†")', 'symbols(cyclic "*")', "linear-gradient(red, blue) border-box text", "flip-y flip-x", "flip-block flip-inline, flip-start", "--a flip-x", "scroll 10%", "scroll", "entry 10% exit 20%",
+  "inline-size scroll-state", "size scroll-state", "2 drop", "2 raise", "2 1", "inline grid-lanes", "block grid-lanes", "inline flow-root list-item", "plus-lighter", "plus-lighter, multiply",
+  "stretch", "1px stretch", "subgrid", "subgrid [a]", "masonry", "[a] 1px [b c] minmax(1px, 1fr) [d]", "span 2 / 3", "a 2 / span b", "contain-intrinsic-size", "auto 1px", "auto 1px auto 2px", "from-font", "under left", "over right",
+  "conic-gradient(from 1deg at 1px 2px, red, blue 10deg)", "linear-gradient(in oklab to right, red, blue)", 'image-set("a" 1x, url(b) 2x type("image/png"))', "cross-fade(url(a), url(b), 50%)", "xywh(1px 2px 3px 4px round 5px)", "ray(45deg closest-side contain)",
+  "10cqi", "1dvh 2lvh", "all 1s allow-discrete", "opacity 1s linear(0, 0.5 20%, 1) allow-discrete",
+];
 const names = Object.keys(lexer.properties).filter((n) => /^[a-z]/.test(n) && lexer.properties[n].syntax);
 const asked = [];
 for (const name of names) {
   const own = words(name);
   const piece = () => (own.length && random(2) ? pick(own) : pick(PARTS));
-  const all = new Set([...PARTS, ...PARTS.map((p) => `${p} ${p}`), ...PARTS.map((p) => `${p}, ${p}`)]);
+  const all = new Set([...NEW, ...PARTS, ...PARTS.map((p) => `${p} ${p}`), ...PARTS.map((p) => `${p}, ${p}`)]);
   for (let i = 0; i < 6000; i++) all.add(Array.from({ length: 2 + random(3) }, piece).join(" "));
   asked.push([name, [...all]]);
 }

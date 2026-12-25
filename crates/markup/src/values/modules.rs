@@ -59,22 +59,36 @@ impl Values<'_> {
         };
         let t = self.tokens(file, &code);
         for (i, token) in t.all().iter().enumerate() {
-            if token.kind != Kind::Text || t.before(i, 1) != "from" {
+            if token.kind != Kind::Text || token.end - token.start < 2 {
                 continue;
             }
-            let module = &t.src[token.start + 1..token.end - 1];
+            let span = Span::new(token.start + 1, token.end - 1);
+            let module = span.of(t.src);
             if !module.ends_with(ending) {
                 continue;
             }
-            for taken in statement(&t, i - 1) {
-                let names = match taken {
-                    Taken::Names(names) => names,
-                    Taken::Space(name) => vec![("default".into(), name)],
-                    _ => continue,
+            let elsewhere = Open {
+                span,
+                module: module.into(),
+            };
+            let taken = match (t.before(i, 1), t.before(i, 2)) {
+                ("from", _) => statement(&t, i - 1),
+                ("(", "require" | "import") => vec![Taken::Unknown],
+                _ => continue,
+            };
+            for taken in taken {
+                let (names, space) = match taken {
+                    Taken::Names(names) => (names, false),
+                    Taken::Space(name) => (vec![("default".into(), name)], true),
+                    // Where it goes from here is not followed.
+                    _ => {
+                        out.1.push(elsewhere.clone());
+                        continue;
+                    }
                 };
                 for (there, here) in names {
                     if there == "default" {
-                        self.of_object(file, &t, &here, module, &mut out);
+                        self.of_object(file, &t, &here, module, space, &mut out);
                     } else if let Some(span) = place(&t, i, &there) {
                         out.0.push(Member {
                             shown: there.clone(),
@@ -89,7 +103,16 @@ impl Values<'_> {
         out
     }
 
-    fn of_object(&self, file: usize, t: &Tokens, local: &str, module: &str, out: &mut Found) {
+    /// `space` if it is `* as local`, which has the object as `default` too.
+    fn of_object(
+        &self,
+        file: usize,
+        t: &Tokens,
+        local: &str,
+        module: &str,
+        space: bool,
+        out: &mut Found,
+    ) {
         let open = |span: Span| Open {
             span,
             module: module.into(),
@@ -101,8 +124,10 @@ impl Values<'_> {
             out.1.push(open(Span::new(at, at + module.len())));
             return;
         };
-        for &at in &known.used {
-            let own = t.all()[at];
+        for &used in &known.used {
+            let whole = space && t.text(used + 1) == "." && t.text(used + 2) == "default";
+            let at = if whole { used + 2 } else { used };
+            let own = t.all()[used];
             let own = open(Span::new(own.start, own.end));
             let dot = t.text(at + 1);
             let open = if dot == "?." { at + 2 } else { at + 1 };
@@ -133,7 +158,7 @@ impl Values<'_> {
                 name: name.into(),
                 span,
                 module: module.into(),
-                shown: t.src[t.all()[at].start..t.all()[i].end].into(),
+                shown: t.src[t.all()[used].start..t.all()[i].end].into(),
             });
         }
     }

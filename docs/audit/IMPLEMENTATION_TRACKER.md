@@ -354,19 +354,24 @@ integration and daily use, **P2** advanced work, **P3** the language of recipes.
 - **Description:** Review the finished work again without trusting it, and try it on a real project.
 - **Accepted when:** what it finds is fixed or listed as a limit.
 - **Source:** all.
-- **Tests, evidence:** none yet.
-- **Remaining:** The review of what the commands claim is under way. A review of security was started and did not finish, so
-  there is none.
+- **Tests, evidence:** An agent that did not write the code compared the claims of `check`, `fix`, `optimize`, `verify`,
+  `explain`, `rename` and `impact` with three browsers, on cases of its own. It found 15 kinds of mistakes, and all of
+  them are fixed: declarations directly in `@scope`; text in `<textarea>`, front matter and expressions that was taken
+  for styles; selectors after pseudo-elements; pairs of properties that set each other; rules and values that only some
+  browsers take, in `check` and `explain`; uses of names that `rename` changed or listed too few of; and correct newer
+  CSS, CSS Modules and Tailwind themes that were reported. The cases are in `scope.test.mjs`, `selectors.test.mjs`,
+  `effects.test.mjs` and the tests of each crate.
+- **Remaining:** A review of security was started and did not finish, so there is none.
 
 ## Checks
 
 | Check | Result |
 | --- | --- |
-| `cargo test --workspace` | 265 passed |
+| `cargo test --workspace` | 276 passed |
 | `cargo fmt`, `cargo clippy` with warnings as errors | clean |
 | `cargo check --workspace --all-targets` with Rust 1.88 | passes |
-| `npm test` in `tests/browser` | 234 passed |
-| `validity` and `selectors` tests with four more seeds, `conditions` with thirteen | passed |
+| `npm test` in `tests/browser` | 242 passed |
+| `validity`, `selectors` and `effects` tests with four more seeds, twelve others with two or three | passed |
 | Fuzz test with 4,000 inputs and another seed | passed |
 | `npm test` in `editors/vscode` | passed |
 | `tools/build-playground.mjs` | builds; its tests pass |

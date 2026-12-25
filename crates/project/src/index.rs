@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use ubis_analysis::Source;
 use ubis_compiler::{clean, escape};
-use ubis_markup::values::Values;
+use ubis_markup::values::{Text, Values};
 use ubis_markup::{Given, classes, embedded, scan, script, tags};
 use ubis_syntax::{Declaration, Item, Kind, Sheet, Span, Token, lex, locate, parse};
 
@@ -180,6 +180,10 @@ pub struct Index {
     by_name: HashMap<(Space, String), Vec<usize>>,
     rough: Vec<Rough>,
     patterns: Vec<Pattern>,
+    /// Properties in scripts that may be classes.
+    keys: HashMap<String, Vec<(usize, Span, Form)>>,
+    /// Names from which a framework makes others, as `fade-enter` of `fade`.
+    begins: Vec<(usize, Span)>,
     /// Places that may take any name of a CSS Module.
     open: Vec<(usize, Span, usize)>,
     /// Classes that come from recipes, and where.
@@ -198,6 +202,8 @@ impl Index {
             by_name: HashMap::new(),
             rough: Vec::new(),
             patterns: Vec::new(),
+            keys: HashMap::new(),
+            begins: Vec::new(),
             open: Vec::new(),
             recipes: Vec::new(),
             themed: HashSet::new(),
@@ -281,8 +287,15 @@ impl Index {
             });
         }
         let values = Values::new(&plain);
+        let mut given = Vec::new();
         for (i, f) in plain.iter().enumerate() {
-            self.file(&values, i, f, first, modules);
+            self.file(&values, i, f, first, modules, &mut given);
+        }
+        for k in values.properties(&given) {
+            let name = k.span.of(&plain[k.file].text).to_string();
+            let form = if k.member { Form::Member } else { Form::Key };
+            let list = self.keys.entry(name).or_default();
+            list.push((first + k.file, k.span, form));
         }
     }
 
@@ -293,6 +306,7 @@ impl Index {
         f: &Source,
         first: usize,
         modules: &HashMap<&str, usize>,
+        given: &mut Vec<(usize, Span)>,
     ) {
         let (src, source) = (f.text.as_str(), first + index);
         let at = |source: usize, span: Span, form: Form| Place {
@@ -326,6 +340,8 @@ impl Index {
                     self.add(Space::Class, &c.name, at(source, c.span, form));
                 }
             }
+            given.extend(e.bound.iter().map(|(span, _)| (index, *span)));
+            given.extend(e.mixed.iter().map(|span| (index, *span)));
             for (span, lists) in &e.bound {
                 let read = values.read(index, *span, *lists);
                 reads.extend(read.map(|r| (index, *span, r)));
@@ -340,15 +356,43 @@ impl Index {
         }
 
         // In JSX the values of attributes are strings too.
-        let mut given = HashSet::new();
+        let mut read = HashSet::new();
         for tag in tags(src, script(f)) {
+            let moves = matches!(
+                tag.name.of(src),
+                "Transition" | "transition" | "TransitionGroup" | "transition-group"
+            );
             for a in &tag.attrs {
+                let name = a.name.of(src);
+                // `<b style:--gap={n}>`, and `<Part --gap="1px">` of Svelte.
+                let own = name.strip_prefix("style:").unwrap_or(name);
+                let own = own.split('|').next().unwrap_or(own);
+                if own.len() > 2 && own.starts_with("--") {
+                    let start = a.name.start + (own.as_ptr() as usize - name.as_ptr() as usize);
+                    let mut place = at(source, Span::new(start, start + own.len()), Form::Plain);
+                    place.definition = true;
+                    self.add(Space::Property, own, place);
+                }
+                // `fade` makes `fade-enter-active`, in Vue and in React.
+                let prefix = moves && matches!(name, "name" | ":name" | "v-bind:name")
+                    || name == "classNames";
+                if let Given::Text(span) | Given::Code(span) = a.value
+                    && prefix
+                {
+                    let inside = |t: &&Text| within(t.span, span);
+                    let mut parts: Vec<Span> =
+                        texts.iter().filter(inside).map(|t| t.span).collect();
+                    if parts.is_empty() && !name.contains(':') {
+                        parts.push(span);
+                    }
+                    self.begins.extend(parts.into_iter().map(|p| (source, p)));
+                }
                 let Given::Text(span) = a.value else { continue };
-                given.insert(span.start);
-                self.attribute(src, a.name.of(src), span, source);
+                read.insert(span.start);
+                self.attribute(src, name, span, source);
             }
         }
-        for t in texts.iter().filter(|t| !given.contains(&t.span.start)) {
+        for t in texts.iter().filter(|t| !read.contains(&t.span.start)) {
             let text = t.span.of(src);
             let method = t.call.rsplit('.').next().unwrap_or("");
             let list = t.call.starts_with("classList.")
@@ -446,6 +490,33 @@ impl Index {
         }
     }
 
+    /// `--gap: {n}px; --{name}: 1`, which is not read as styles.
+    fn style(&mut self, text: &str, from: usize, source: usize) {
+        for (i, _) in text.match_indices("--") {
+            let begins = text[..i].trim_end();
+            if !(begins.is_empty() || begins.ends_with([';', '}', '>'])) {
+                continue;
+            }
+            let rest = &text[i..];
+            let end = rest.find(|c| !name_char(c)).unwrap_or(rest.len());
+            let span = Span::new(from + i, from + i + end);
+            let after = rest[end..].trim_start();
+            if after.starts_with(':') && end > 2 {
+                let mut place = Place::plain(source, span);
+                place.definition = true;
+                self.add(Space::Property, &rest[..end], place);
+            } else if after.starts_with(['{', '<', '$']) {
+                self.rough.push(Rough {
+                    source,
+                    span,
+                    before: false,
+                    after: true,
+                    what: "an attribute",
+                });
+            }
+        }
+    }
+
     fn attribute(&mut self, src: &str, name: &str, span: Span, source: usize) {
         /// Those that say something to people, or about something else.
         const OTHERS: [&str; 24] = [
@@ -513,6 +584,9 @@ impl Index {
             }
             return;
         } else if OTHERS.contains(&name) {
+            if name == "style" && filled {
+                self.style(text, span.start, source);
+            }
             return;
         }
         // Between what a template or a framework fills in.
@@ -854,6 +928,19 @@ impl Index {
                     let why = "a name is put together here that can be this one";
                     push(r.source, span, why.into(), Form::Fixed);
                 }
+            }
+        }
+        let keys = self.keys.get(name).filter(|_| s.space == Space::Class);
+        for (source, span, form) in keys.into_iter().flatten() {
+            let why = "a property has this name, and may become a class";
+            push(*source, *span, why.into(), *form);
+        }
+        for (source, span) in &self.begins {
+            let begin = span.of(&self.sources[*source].text);
+            let rest = name.strip_prefix(begin).filter(|_| !begin.is_empty());
+            if s.space == Space::Class && rest.is_some_and(|r| r.starts_with('-')) {
+                let why = "classes are made of this name, and this can be one";
+                push(*source, *span, why.into(), Form::Fixed);
             }
         }
         for p in self
@@ -1258,6 +1345,14 @@ impl Styles<'_, '_> {
                     let prelude = &sheet.tokens[r.prelude_tokens.clone()];
                     self.properties(prelude);
                     match r.name.as_str() {
+                        "function" => {
+                            let own = |t: &&Token| matches!(t.kind, Kind::Ident(_));
+                            for (name, span) in prelude.iter().filter(own).filter_map(word) {
+                                if name.starts_with("--") {
+                                    self.push(Space::Property, name, span, true, None, false);
+                                }
+                            }
+                        }
                         "scope" => self.selector(prelude, 0, true),
                         "keyframes" | "-webkit-keyframes" | "-moz-keyframes" => {
                             if let Some((name, span)) = prelude.iter().find_map(word) {
@@ -1393,9 +1488,41 @@ impl Styles<'_, '_> {
             if !TAKE.contains(&f.to_ascii_lowercase().as_str()) {
                 continue;
             }
+            if f.eq_ignore_ascii_case("style") {
+                self.compared(&tokens[i + 1..]);
+                continue;
+            }
             let space = |t: &&Token| !matches!(t.kind, Kind::Whitespace | Kind::Comment);
             if let Some((name, span)) = tokens[i + 1..].iter().find(space).and_then(word)
                 && name.starts_with("--")
+            {
+                self.push(Space::Property, name, span, false, None, false);
+            }
+        }
+    }
+
+    /// `style(--a: b)`, and `style(1px <= --a)`, which compares any of them.
+    fn compared(&mut self, tokens: &[Token]) {
+        let mut open = 1;
+        let mut value = false;
+        for t in tokens {
+            match &t.kind {
+                Kind::Function(_) | Kind::Open(_) => open += 1,
+                Kind::Close(_) => open -= 1,
+                Kind::Colon => value = true,
+                _ => {}
+            }
+            if open == 0 {
+                break;
+            }
+            // `style((--a: b) and (--c: d))`
+            if matches!(t.kind, Kind::Open(_) | Kind::Close(_)) {
+                value = false;
+            }
+            if let Some((name, span)) = word(t)
+                && name.starts_with("--")
+                && matches!(t.kind, Kind::Ident(_))
+                && !value
             {
                 self.push(Space::Property, name, span, false, None, false);
             }
@@ -1640,6 +1767,95 @@ mod tests {
             ]
         );
         assert_eq!(r.left.len(), 2, "the import, and what `b` is");
+    }
+
+    #[test]
+    fn names_that_scripts_and_frameworks_put_together() {
+        let css = ("a.css", ".a{} .go-enter-active{} :root{--x:1}");
+        for (path, text, old, left) in [
+            ("x.jsx", "const m = {a: b}; <i className={cx(m)}/>", ".a", 1),
+            (
+                "x.jsx",
+                "const m = {}; m.a = b; <i className={cx(m)}/>",
+                ".a",
+                1,
+            ),
+            ("x.jsx", "const m = {a: b}; f(m.a)", ".a", 0),
+            ("x.vue", "<Transition name='go'/>", ".go-enter-active", 1),
+            (
+                "x.vue",
+                "<Transition :name=\"b ? 'go' : 'c'\"/>",
+                ".go-enter-active",
+                1,
+            ),
+            ("x.vue", "<i name='go'/>", ".go-enter-active", 0),
+            (
+                "x.jsx",
+                "<CSSTransition classNames=\"go\"/>",
+                ".go-enter-active",
+                1,
+            ),
+        ] {
+            let index = index(&[css, (path, text)]);
+            let r = index.rename(&index.named(old).unwrap()[0], "n").unwrap();
+            let possible = r.edits.iter().filter(|e| e.doubt.is_some()).count();
+            assert_eq!(possible + r.left.len(), left, "{text}");
+        }
+    }
+
+    #[test]
+    fn custom_properties_outside_of_declarations() {
+        for (path, old, new) in [
+            (
+                "x.css",
+                "@function --f(--x <length>, --y: 1px){result: var(--x)}",
+                "@function --f(--n <length>, --y: 1px){result: var(--n)}",
+            ),
+            (
+                "x.css",
+                "@container style(1px <= --x) and style((--x: --x) or (--x)){}",
+                "@container style(1px <= --n) and style((--n: --x) or (--n)){}",
+            ),
+            (
+                "x.svelte",
+                "<i style:--x={a} style:--x|important={b}/><P --x='1'/>",
+                "<i style:--n={a} style:--n|important={b}/><P --n='1'/>",
+            ),
+            (
+                "x.svelte",
+                "<i style=\"--x: {a}px; color: var(--x)\"/>",
+                "<i style=\"--n: {a}px; color: var(--n)\"/>",
+            ),
+        ] {
+            let r = renamed(&[("a.css", ".a{--x:1}"), (path, old)], "--x", "--n").unwrap();
+            assert_eq!(r, (format!(".a{{--n:1}}\n{new}"), 0), "{old}");
+        }
+        let text = "<i style=\"--{a}: 1; --x{a}: 2\"/>";
+        let files = [("a.css", ".a{--x1:1}"), ("x.svelte", text)];
+        assert_eq!(renamed(&files, "--x1", "--n").unwrap().1, 2);
+    }
+
+    #[test]
+    fn a_css_module_that_goes_elsewhere() {
+        let css = ("m.module.css", ".a{}");
+        for (text, new, left) in [
+            ("const s = require('./m.module.css'); s.a", None, 1),
+            ("const s = await import('./m.module.css'); s.a", None, 1),
+            ("export { a } from './m.module.css'", None, 1),
+            ("export { default as s } from './m.module.css'", None, 1),
+            ("export * from './m.module.css'", None, 1),
+            ("import './m.module.css'; s.a", None, 0),
+            (
+                "import * as n from './m.module.css'; n.default.a; n.a",
+                Some("import * as n from './m.module.css'; n.default.b; n.b"),
+                0,
+            ),
+            ("import * as n from './m.module.css'; f(n.default)", None, 1),
+        ] {
+            let r = renamed(&[css, ("x.js", text)], ".a", "b").unwrap();
+            let all = new.map_or(".b{}".to_string(), |n| format!(".b{{}}\n{n}"));
+            assert_eq!(r, (all, left), "{text}");
+        }
     }
 
     #[test]

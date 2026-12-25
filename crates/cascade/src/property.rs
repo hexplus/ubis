@@ -80,9 +80,13 @@ fn physical(p: &str, rtl: bool) -> String {
     } else {
         ("left", "right")
     };
-    if let Some(corner) = p
+    let radius = p
         .strip_prefix("border-")
-        .and_then(|p| p.strip_suffix("-radius"))
+        .and_then(|p| p.strip_suffix("-radius"));
+    let shape = p
+        .strip_prefix("corner-")
+        .and_then(|p| p.strip_suffix("-shape"));
+    if let Some(corner) = radius.or(shape)
         && let Some((block, inline)) = corner.split_once('-')
         && let (Some(y), Some(x)) = (
             [("start", "top"), ("end", "bottom")]
@@ -93,7 +97,10 @@ fn physical(p: &str, rtl: bool) -> String {
                 .find(|s| s.0 == inline),
         )
     {
-        return format!("border-{}-{}-radius", y.1, x.1);
+        return match shape {
+            Some(_) => format!("corner-{}-{}-shape", y.1, x.1),
+            None => format!("border-{}-{}-radius", y.1, x.1),
+        };
     }
     for (logical, side) in [
         ("-block-start", "top"),
@@ -147,6 +154,11 @@ fn flow_group(p: &str) -> Option<(String, bool)> {
         | "border-end-start-radius"
         | "border-end-end-radius" => return Some(("radius".into(), true)),
         _ => {}
+    }
+    if let Some(corner) = p.strip_prefix("corner-") {
+        // Not `corner-top-shape`, which sets two of them.
+        let logical = corner.starts_with(['s', 'e']);
+        return (corner.matches('-').count() == 2).then(|| ("corner".into(), logical));
     }
     for (side, logical) in SIDES {
         if let Some(i) = p.find(side) {
@@ -205,6 +217,17 @@ mod tests {
                 "border-top-left-radius",
                 Tri::Unknown,
             ),
+            (
+                "corner-start-start-shape",
+                "corner-top-left-shape",
+                Tri::Unknown,
+            ),
+            (
+                "corner-start-start-shape",
+                "corner-bottom-left-shape",
+                Tri::No,
+            ),
+            ("corner-shape", "corner-start-start-shape", Tri::Yes),
             ("margin", "margin-inline-end", Tri::Yes),
             ("color", "margin-inline-end", Tri::No),
         ] {
@@ -246,6 +269,16 @@ mod tests {
                 Tri::Unknown,
             ),
             ("overflow-x", "overflow-inline", Tri::Unknown),
+            (
+                "corner-top-left-shape",
+                "corner-start-start-shape",
+                Tri::Unknown,
+            ),
+            ("corner-top-left-shape", "corner-top-right-shape", Tri::No),
+            ("backdrop-filter", "-webkit-backdrop-filter", Tri::Yes),
+            ("ruby-position", "-webkit-ruby-position", Tri::Yes),
+            ("text-combine-upright", "-webkit-text-combine", Tri::Yes),
+            ("mask-mode", "-webkit-mask-source-type", Tri::Yes),
             ("color", "background-color", Tri::No),
             ("all", "color", Tri::Yes),
             ("all", "direction", Tri::No),

@@ -17,6 +17,8 @@ const properties = [
   ["margin", px], ["margin-top", px], ["border", () => `${px()} solid ${r.pick(["red", "tan"])}`], ["border-color", () => "blue"], ["border-width", px], ["border-top", () => "1px dotted"],
   ["color", () => r.pick(["red", "blue", "colr(red)", "var(--x)", "var(--none)", "inherit", "revert-layer"])], ["font", () => `${px()} serif`], ["font-size", px], ["line-height", px],
   ["--x", () => r.pick(["red", "tan"])], ["display", () => r.pick(["flex", "grid", "none", "block"])], ["inset", px], ["top", px], ["all", () => "unset"], ["background", () => "red"], ["background-color", () => r.pick(["tan", "4"])],
+  // Some of these only one browser takes.
+  ["width", px], ["width", () => r.pick(["stretch", "-moz-available", "-webkit-fill-available", "calc-size(auto, size)", "fit-content", "10cqi", "if(else: 1px)"])], ["display", () => r.pick(["flex", "grid", "grid-lanes", "inline grid-lanes", "flow-root"])], ["display", () => "flex"],
 ];
 /** Few on each page, so that they meet. */
 let used;
@@ -25,9 +27,9 @@ const declaration = () => {
   return `${name}: ${value()}${some(0.1, () => " !important")}`;
 };
 const body = () => `{ ${r.some(1, 2, declaration).join("; ")} }`;
-const selector = () => r.pick([...Array(16).fill(cls), () => `p${cls()}`, () => cls() + cls(), () => `${cls()}:not(${cls()})`, () => `:is(${cls()}, ${cls()})`, () => `:where(${cls()})`, () => `div ${cls()}`, () => `${cls()} i`, () => `${cls()}::before`, () => `${cls()}, ${cls()}`, () => `[class*=${r.pick(names)}]`, () => `[class]${cls()}`, () => `${cls()}:first-child`])();
+const selector = () => r.pick([...Array(16).fill(cls), () => `p${cls()}`, () => cls() + cls(), () => `${cls()}:not(${cls()})`, () => `:is(${cls()}, ${cls()})`, () => `:where(${cls()})`, () => `div ${cls()}`, () => `${cls()} i`, () => `${cls()}::before`, () => `${cls()}, ${cls()}`, () => `[class*=${r.pick(names)}]`, () => `[class]${cls()}`, () => `${cls()}:first-child`, () => `${cls()}, ${cls()}${r.pick(["::before:hover", "::marker:focus", "::placeholder:hover", ":open", "::selection:window-inactive", ":focus-visible"])}`])();
 const plain = () => `${selector()} ${body()}`;
-const rule = () => r.pick([...Array(12).fill(plain), () => `@media (width ${r.pick(["<", ">"])} 600px) { ${plain()} }`, () => `@layer ${r.pick(["x", "y"])} { ${plain()} }`, () => `${cls()} { &:first-child ${body()} ${declaration()}; @media (width > 600px) ${body()} }`, () => `@supports (display: grid) { ${plain()} }`, () => `@scope (${r.pick(["div", cls()])}) { ${plain()} }`])();
+const rule = () => r.pick([...Array(12).fill(plain), () => `@media (width ${r.pick(["<", ">"])} 600px) { ${plain()} }`, () => `@layer ${r.pick(["x", "y"])} { ${plain()} }`, () => `${cls()} { &:first-child ${body()} ${declaration()}; @media (width > 600px) ${body()} }`, () => `@supports (display: grid) { ${plain()} }`, () => `@scope (${r.pick(["div", cls()])}) { ${plain()} }`, () => `@scope (${cls()}) { ${declaration()}; ${plain()} }`])();
 const list = () => [...new Set(r.some(2, 4, () => r.pick(names)))].join(" ");
 
 const dir = mkdtempSync(join(tmpdir(), "ubis-effects-"));

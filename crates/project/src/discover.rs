@@ -23,6 +23,27 @@ const OUTPUT: [&str; 8] = [
 /// Stylesheets in other languages. What they compile to can be read.
 const OTHERS: [&str; 5] = [".scss", ".sass", ".less", ".styl", ".pcss"];
 
+/// Pages in languages that are not read.
+const PAGES: [&str; 17] = [
+    ".mdx",
+    ".php",
+    ".erb",
+    ".haml",
+    ".slim",
+    ".pug",
+    ".ejs",
+    ".hbs",
+    ".mustache",
+    ".njk",
+    ".twig",
+    ".liquid",
+    ".jinja",
+    ".j2",
+    ".cshtml",
+    ".razor",
+    ".heex",
+];
+
 #[derive(Clone, Default)]
 pub struct Found {
     /// Ordinary CSS.
@@ -111,6 +132,8 @@ fn sort(
         if !wanted {
             if let Some(kind) = OTHERS.iter().find(|e| name.ends_with(**e)) {
                 leave(&format!("`{kind}`: name the CSS it compiles to"));
+            } else if let Some(kind) = PAGES.iter().find(|e| name.ends_with(**e)) {
+                leave(&format!("`{kind}`: no support for pages in this language"));
             }
             continue;
         }

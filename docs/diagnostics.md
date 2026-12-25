@@ -197,7 +197,9 @@ Each stylesheet is judged alone, because Ubis does not know which ones a page lo
 - it or the other class hides something, as `display: none` does, or appears next to `classList` and the like in a
   script: a moment later it may matter;
 - a function such as `twMerge` or `cn` joins the classes, or the element is a component;
-- a template language decides which classes are there.
+- a template language decides which classes are there;
+- some tested browser does not accept the value or the selector that would win, such as `width: stretch`. Only words,
+  functions and units are compared for this, not each combination of them.
 
 ## CSS Modules (UB5002)
 

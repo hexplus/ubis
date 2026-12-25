@@ -20,7 +20,8 @@ styles in one tree: importance, layer, specificity, scoping proximity, order.
 - `@scope`: at equal specificity, a scoped rule beats one outside any scope, whatever their order.
   Between two scoped rules the nearer root wins. `explain` knows distances if you give the parents;
   otherwise there is no winner. A scope in a scope has its roots among the elements of the outer one,
-  and only the distance to the inner root counts.
+  and only the distance to the inner root counts. Declarations directly in it are for the root, with the
+  specificity of `:where(:scope)`. In a group there, such as `@media`, some browsers skip them, so that is unknown.
 
 - `&` where a selector around it is for a pseudo-element, as in `p, .a::before { &.b { … } }`. That one matches
   nothing, and browsers count its specificity differently, so it is unknown if it is the highest.
@@ -74,7 +75,8 @@ everything.
 
 Whether browsers know a property, a value or a selector is a separate question with
 [data of its own](adr/0009-validity-from-browsers.md). For `explain`, a declaration that
-is certainly not valid cannot apply, and one that no tested browser accepts may apply in a newer one.
+is certainly not valid cannot apply, and one that no tested browser accepts may apply in a newer one. One that only some
+of the tested browsers accept stays open, unless `--supports` says what yours does.
 
 ## How it is checked
 
@@ -85,7 +87,8 @@ proof.
 
 `tests/browser/explain.test.mjs` generates pages and stylesheets, and checks every answer of `explain` for
 elements in their page and with a line of parents only, some of them hovered or focused: winners, properties
-that nothing sets, and rules that are said not to apply. It also compares the lists of pseudo-classes. `tests/browser/scope.test.mjs` does so for `@scope`.
+that nothing sets, and rules that are said not to apply. It also compares the lists of pseudo-classes. `tests/browser/scope.test.mjs` does so for `@scope`, also with
+declarations directly in it.
 
 `tests/browser/states.test.mjs` generates 1,500 documents and compares 38 selectors about states, language and
 direction on every element. It also generates 300 sets of files that import each other, and 800 style queries.

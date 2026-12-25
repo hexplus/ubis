@@ -368,7 +368,9 @@ impl Matcher<'_> {
             | "sibling-index" | "sibling-count" => return bit(Kind::Number),
             "asin" | "acos" | "atan" | "atan2" => return bit(Kind::Angle),
             // Its own grammar says where they can be.
-            "anchor" | "anchor-size" | "calc-size" | "random" | "random-item" => return u32::MAX,
+            "anchor" | "anchor-size" | "calc-size" | "calc-mix" | "random" | "random-item" => {
+                return u32::MAX;
+            }
             _ => return 0,
         }
         let mut out = 0;

@@ -6,7 +6,8 @@
 //! left of it: `btn btn-primary` is fine.
 
 use crate::ir::{Decl, Ir};
-use crate::validity::accepted;
+use crate::matching::valid;
+use crate::validity::{accepted, everywhere};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use ubis_cascade::Tri;
@@ -28,6 +29,8 @@ pub struct Effects<'a> {
     patterns: Vec<&'a str>,
     /// The declarations of each rule.
     decls: Vec<Vec<usize>>,
+    /// Rules that every browser takes, as far as their selectors go.
+    everywhere: Vec<bool>,
 }
 
 /// Why a class does nothing.
@@ -52,19 +55,32 @@ impl<'a> Effects<'a> {
             more: HashSet::new(),
             patterns: Vec::new(),
             decls: vec![Vec::new(); ir.rules.len()],
+            everywhere: Vec::with_capacity(ir.rules.len()),
         };
         for (i, d) in ir.decls.iter().enumerate() {
             out.decls[d.rule].push(i);
         }
         for (i, r) in ir.rules.iter().enumerate() {
+            let valid = r.selectors.as_ref().is_some_and(|l| l.iter().all(valid));
+            out.everywhere.push(valid);
+            // A scope begins or ends at elements with these.
+            for s in r
+                .scopes
+                .iter()
+                .flatten()
+                .flat_map(|s| s.root.iter().chain(&s.limit))
+            {
+                for part in s.first.iter().chain(s.rest.iter().flat_map(|(_, c)| c)) {
+                    out.other(part);
+                }
+            }
+            if r.scopes.iter().any(Option::is_none) {
+                let heads = r.conditions.iter().map(|c| c.text.as_str());
+                heads.for_each(|text| out.named(text));
+            }
             let Some(list) = &r.selectors else {
                 // Not understood; its classes are taken to matter.
-                let tokens = lex(&r.text).tokens;
-                for pair in tokens.windows(2) {
-                    if let (Kind::Delim('.'), Kind::Ident(name)) = (&pair[0].kind, &pair[1].kind) {
-                        out.more.insert(name.clone());
-                    }
-                }
+                out.named(&r.text);
                 continue;
             };
             for (k, s) in list.iter().enumerate() {
@@ -84,6 +100,15 @@ impl<'a> Effects<'a> {
             }
         }
         out
+    }
+
+    /// Every class in this text matters.
+    fn named(&mut self, text: &str) {
+        for pair in lex(text).tokens.windows(2) {
+            if let (Kind::Delim('.'), Kind::Ident(name)) = (&pair[0].kind, &pair[1].kind) {
+                self.more.insert(name.clone());
+            }
+        }
     }
 
     fn other(&mut self, part: &'a Simple) {
@@ -211,7 +236,8 @@ impl<'a> Effects<'a> {
         for &(r, k) in self.own.get(other)? {
             let theirs = &ir.rules[r];
             let s = &theirs.selectors.as_ref()?[k];
-            if s.pseudo_element != selector.pseudo_element
+            if !self.everywhere[r]
+                || s.pseudo_element != selector.pseudo_element
                 || !theirs
                     .conditions
                     .iter()
@@ -224,6 +250,7 @@ impl<'a> Effects<'a> {
                 let e = &ir.decls[j];
                 if !parts(&e.name).is_some_and(|p| p.contains(&part))
                     || accepted(&e.name, &e.value) != Tri::Yes
+                    || !everywhere(&e.name, &e.value)
                     // It takes the value from the next declaration, such as `d`.
                     || e.value.to_ascii_lowercase().starts_with("revert")
                 {
@@ -322,6 +349,34 @@ mod tests {
             assert_eq!(shadowed(css, classes), want, "{classes}");
         }
         assert_eq!(shadowed(".a{color:red} .b{color:red}", "a b"), "");
+        // The scope begins at one of them.
+        for scope in ["(.a)", "(.x) to (.a)", "(.x .a > p)"] {
+            let css = format!(".a{{top:0}} .b{{top:1px}} @scope {scope}{{p{{color:red}}}}");
+            assert_eq!(shadowed(&css, "a b"), "", "{scope}");
+        }
+        // Some browser drops the rule that would win.
+        for list in [
+            ".b,.b::before:focus",
+            ".b,.b::placeholder:hover",
+            ".b,:open",
+        ] {
+            let css = format!(".a{{color:red}} {list}{{color:tan}}");
+            assert_eq!(shadowed(&css, "a b"), "", "{list}");
+        }
+        // Some browser drops the declaration that would win.
+        for (first, second, want) in [
+            ("width:1px", "width:stretch", ""),
+            ("width:1px", "width:-moz-available", ""),
+            ("width:1px", "width:50cqw", "a<b"),
+            ("width:1px", "width:calc(1px + 2rem)", "a<b"),
+            ("width:1px", "width:calc-size(auto, size)", ""),
+            ("display:grid", "display:grid-lanes", ""),
+            ("display:grid", "display:flex", "a<b"),
+            ("box-shadow:none", "box-shadow:inset 0 1px red", "a<b"),
+        ] {
+            let css = format!(".a{{{first}}} .b{{{second}}}");
+            assert_eq!(shadowed(&css, "a b"), want, "{second}");
+        }
         assert_eq!(shadowed(".a{color:red} .b.c{color:tan}", "a b"), "");
         assert_eq!(shadowed(".a{color:red} .b.c{color:tan}", "a b c"), "a<b");
         assert_eq!(

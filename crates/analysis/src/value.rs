@@ -7,7 +7,7 @@ use crate::ir::Ir;
 use crate::matching::settle;
 use crate::page::Page;
 use crate::states::foreign;
-use crate::validity::{accepted, is_property, surely};
+use crate::validity::{accepted, everywhere_value, is_property, surely};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use ubis_cascade::Tri;
@@ -155,7 +155,7 @@ impl Tracer<'_> {
                 Err(why) => return Ok(open(why)),
                 Ok(Some(t)) if property.starts_with("--") => t,
                 Ok(Some(t)) => match accepted(&d.name, &t) {
-                    Tri::Yes if surely(&d.name, &t) => t,
+                    Tri::Yes if surely(&d.name, &t) && everywhere_value(&d.name, &t) => t,
                     Tri::Yes => return Ok((Outcome::Unchecked(t), Some(from))),
                     // As if it was `unset`.
                     Tri::No => return self.unset(property),

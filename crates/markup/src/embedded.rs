@@ -1,6 +1,6 @@
 //! CSS inside of HTML and components.
 
-use crate::scan::{Given, Tag, attributes};
+use crate::scan::{Given, Tag, attributes, end_tag, raw_text};
 use ubis_syntax::Span;
 
 #[derive(Debug, Default, PartialEq)]
@@ -21,12 +21,16 @@ pub struct Embedded {
 pub fn embedded(src: &str) -> Embedded {
     let b = src.as_bytes();
     let mut out = Embedded::default();
-    let mut i = 0;
+    let mut i = front(src);
+    // Where the text began that is before the next tag.
+    let mut text = i;
+    let mut braces = Braces::default();
     let find = |from: usize, what: &str| src[from..].find(what).map(|p| from + p);
     while let Some(at) = src.get(i..).and_then(|r| r.find('<')).map(|p| i + p) {
         i = at + 1;
         if b[at..].starts_with(b"<!--") {
             i = find(at, "-->").unwrap_or(b.len());
+            text = i;
             continue;
         }
         if !b.get(i).is_some_and(u8::is_ascii_alphabetic) {
@@ -36,6 +40,14 @@ pub fn embedded(src: &str) -> Embedded {
             continue;
         };
         i = tag.end;
+        // What such a string is for is not known.
+        if braces.quoted(&src[text..at]) {
+            i = at + 1;
+            text = at;
+            continue;
+        }
+        braces = Braces::default();
+        text = i;
         let name = tag.name.of(src).to_ascii_lowercase();
         let (mut css, mut own) = (true, None);
         for a in &tag.attrs {
@@ -61,7 +73,7 @@ pub fn embedded(src: &str) -> Embedded {
                 _ => {}
             }
         }
-        if tag.closed || !matches!(name.as_str(), "style" | "script") {
+        if tag.closed || !raw_text(tag.name.of(src)) {
             continue;
         }
         let end = end_tag(src, i, &name);
@@ -75,11 +87,13 @@ pub fn embedded(src: &str) -> Embedded {
             }
         }
         i = end;
+        text = end;
     }
     out
 }
 
-/// All tags of markup or a script, without what is in `<script>` and `<style>`.
+/// All tags of markup or a script, without what is in `<script>`, `<style>` and
+/// others that contain text.
 pub fn tags(src: &str, script: bool) -> Vec<Tag> {
     let b = src.as_bytes();
     let mut out = Vec::new();
@@ -97,27 +111,55 @@ pub fn tags(src: &str, script: bool) -> Vec<Tag> {
             continue;
         };
         i = tag.end;
-        let name = tag.name.of(src).to_ascii_lowercase();
-        if !script && !tag.closed && matches!(name.as_str(), "style" | "script") {
-            i = end_tag(src, i, &name);
+        let name = tag.name.of(src);
+        if !script && !tag.closed && raw_text(name) {
+            i = end_tag(src, i, name);
         }
         out.push(tag);
     }
     out
 }
 
-/// Where `</name` comes, in any case.
-fn end_tag(src: &str, from: usize, name: &str) -> usize {
-    let mut i = from;
-    while let Some(p) = src[i..].find("</") {
-        i += p;
-        let after = src.as_bytes().get(i + 2..i + 2 + name.len());
-        if after.is_some_and(|a| a.eq_ignore_ascii_case(name.as_bytes())) {
-            return i;
+/// Where the first lines between `---` end, which are a script in Astro and
+/// data elsewhere.
+fn front(src: &str) -> usize {
+    let text = src.trim_start_matches('\u{feff}').trim_start();
+    let from = src.len() - text.len();
+    let Some(rest) = text
+        .strip_prefix("---")
+        .filter(|r| r.starts_with(['\n', '\r']))
+    else {
+        return 0;
+    };
+    let end = rest.find("\n---").map(|p| from + 3 + p + 4);
+    end.unwrap_or(0)
+}
+
+/// Expressions in braces in the text after a tag, as in `{{ '<style>' }}`.
+#[derive(Default)]
+struct Braces {
+    depth: usize,
+    quote: Option<char>,
+    escaped: bool,
+}
+
+impl Braces {
+    /// Reads on; says whether this ends in a string.
+    fn quoted(&mut self, text: &str) -> bool {
+        for c in text.chars() {
+            match (self.quote, c) {
+                _ if self.escaped => self.escaped = false,
+                (Some(_), '\\') => self.escaped = true,
+                (Some(q), c) if q == c => self.quote = None,
+                (Some(_), _) => {}
+                (None, '{') => self.depth += 1,
+                (None, '}') => self.depth = self.depth.saturating_sub(1),
+                (None, '"' | '\'' | '`') if self.depth > 0 => self.quote = Some(c),
+                _ => {}
+            }
         }
-        i += 2;
+        self.quote.is_some()
     }
-    src.len()
 }
 
 /// Has it parts that a template language fills in?
@@ -151,6 +193,29 @@ mod tests {
             ),
             ("<style>never closed", "never closed /  / 0"),
             ("a < b <", " /  / 0"),
+            // Text, whatever it looks like.
+            (
+                "<textarea><style>a</style></textarea><style>b</style>",
+                "b /  / 0",
+            ),
+            (
+                "<TITLE><style>a</style></TITLE><xmp><p style='top:0'></xmp>",
+                " /  / 0",
+            ),
+            ("<Title><style>a</style></Title>", "a /  / 0"),
+            (
+                "---\nconst s = '<style>a</style>';\n---\n<style>b</style>",
+                "b /  / 0",
+            ),
+            (
+                "<p>{{ '<style>a</style>' }}</p><style>b</style>",
+                "b /  / 0",
+            ),
+            ("<p>{on ? \"x <style>a</style>\" : ''}</p>", " /  / 0"),
+            (
+                "<p>{on && <style>a</style>} it's</p><style>b</style>",
+                "a|b /  / 0",
+            ),
         ] {
             assert_eq!(show(src), want, "{src}");
         }

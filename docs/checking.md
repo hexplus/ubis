@@ -37,8 +37,8 @@ markup. `ubis check .` checks the whole project, recipes included.
 
 - **CSS**: `.css` files, and what they import from the project.
 - **Styles in HTML, Vue, Svelte and Astro**: `<style>` elements, and `style` attributes in quotes.
-- **Classes** in HTML, JSX, TSX, JS, TS, Vue, Svelte and Astro: strings, conditions, templates, and lists and
-  objects in functions such as `clsx`.
+- **Classes** in HTML, JSX, TSX, JS, TS, Vue, Svelte and Astro, also in `.mjs`, `.cjs`, `.mts` and `.cts` files: strings,
+  conditions, templates, and lists and objects in functions such as `clsx`.
 - **Recipes** in `.ubis.css` files.
 
 In a git repository, files that git ignores are left out. Without git, directories such as `dist`, `build` and
@@ -72,7 +72,8 @@ a rule begins. Then it says, for example, `from src/app.scss:3, or below`. In JS
 the source is the main location, because services show findings only in files of the repository. `explain` and `fix` name
 the source too, but `fix` does not change it.
 
-At-rules and names that only another tool understands, such as `@apply`, `:global()` or `v-bind()`, are not findings.
+At-rules and names that only another tool understands, such as `@apply`, `:global()`, `v-bind()`, `@value` and
+`:export` of CSS Modules, or `--color-*: initial` in `@theme`, are not findings.
 
 ## What is found
 

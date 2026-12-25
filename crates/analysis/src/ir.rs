@@ -9,10 +9,10 @@ use ubis_cascade::Tri;
 use ubis_cascade::condition::{Condition, compatible};
 use ubis_cascade::precedence::{Criterion, Layer, Precedence, Proximity, compare};
 use ubis_cascade::selector::{Complex, Exclusive, Simple, Witness, intersect_given};
-use ubis_syntax::selector::{parse_list, parse_scoped, scope_prelude};
+use ubis_syntax::selector::{SCOPE_ROOT, parse_list, parse_scoped, scope_prelude, scope_root};
 use ubis_syntax::{
-    Environment, Item, Sheet, Span, evaluate, evaluate_container, evaluate_supports, normalize,
-    parse, parse_condition,
+    AtRule, Environment, Item, Sheet, Span, evaluate, evaluate_container, evaluate_supports,
+    normalize, parse, parse_condition,
 };
 
 #[derive(Clone, Debug)]
@@ -99,6 +99,8 @@ pub struct Ir {
     pub known: Vec<(String, bool)>,
     /// It is said to know all others.
     pub modern: bool,
+    /// All that is said about where the page is shown.
+    pub given: Option<Environment>,
     /// Some custom properties have a syntax, and do not take every value.
     pub registered: bool,
     /// Elements of a page with a `style` attribute that cannot be read.
@@ -240,6 +242,7 @@ fn build_with(
             scopes: Vec::new(),
             block: b.blocks,
             top: true,
+            bare: false,
         };
         b.late = false;
         b.began = Tri::No;
@@ -252,6 +255,7 @@ fn build_with(
     ir.known = known;
     ir.registered = hints.registered;
     ir.modern = given.is_some_and(Environment::modern);
+    ir.given = given.cloned();
     ir
 }
 
@@ -265,6 +269,52 @@ struct Ctx {
     block: u32,
     /// Not in any rule of its file.
     top: bool,
+    /// Directly in `@scope`, where all browsers take declarations.
+    bare: bool,
+}
+
+/// `@media` and the like in `@scope`, with declarations or a `;` directly in
+/// it. Chromium skips them, and the rule after them.
+fn uneven(r: &AtRule, sheet: &Sheet, ctx: &Ctx) -> bool {
+    !ctx.scopes.is_empty() && ctx.parent.is_none() && r.name != "scope" && loose(r, sheet)
+}
+
+fn loose(r: &AtRule, sheet: &Sheet) -> bool {
+    use ubis_syntax::Kind;
+    let Some(body) = r.body else { return false };
+    let from = sheet.tokens.partition_point(|t| t.span.start < body.start);
+    let inside = sheet.tokens[from..].iter();
+    let mut depth = 0usize;
+    let semicolon = inside.take_while(|t| t.span.start < body.end).any(|t| {
+        match t.kind {
+            Kind::Open(_) | Kind::Function(_) => depth += 1,
+            Kind::Close(_) => depth = depth.saturating_sub(1),
+            // Those at the end of `@layer a;` are not known apart.
+            Kind::Semicolon => return depth == 0,
+            _ => {}
+        }
+        false
+    });
+    let rule = |i: &Item| matches!(i, Item::Style(_) | Item::At(_));
+    semicolon || !r.items.iter().all(rule)
+}
+
+/// Is there one of these in a stylesheet? Then browsers read it differently.
+pub fn differs(items: &[Item], sheet: &Sheet, scoped: bool) -> bool {
+    items.iter().any(|i| match i {
+        Item::Style(r) => differs(&r.items, sheet, false),
+        Item::At(r) if r.name == "scope" => {
+            r.items.iter().any(|i| matches!(i, Item::Invalid(_))) || differs(&r.items, sheet, true)
+        }
+        Item::At(r) => {
+            let group = matches!(
+                r.name.as_str(),
+                "media" | "supports" | "container" | "layer" | "starting-style"
+            );
+            group && (scoped && loose(r, sheet) || differs(&r.items, sheet, scoped))
+        }
+        _ => false,
+    })
 }
 
 impl Ctx {
@@ -364,24 +414,28 @@ impl Builder<'_> {
         for item in items {
             match item {
                 Item::Declaration(d) => {
-                    let Some((rule, _)) = &ctx.parent else {
-                        self.doubt = true;
-                        self.skip(d.span, "declaration outside a style rule");
-                        continue;
+                    let rule = match &ctx.parent {
+                        Some((rule, _)) => *rule,
+                        None if ctx.scopes.is_empty() => {
+                            self.doubt = true;
+                            self.skip(d.span, "declaration outside a style rule");
+                            continue;
+                        }
+                        None => self.scope_rule(d.span, ctx),
                     };
                     // Declarations inside a nested group rule belong to a
                     // copy of the parent rule with extra conditions.
-                    let rule = if self.ir.rules[*rule].block == ctx.block
-                        || self.ir.rules[*rule].conditions == ctx.conditions
+                    let rule = if self.ir.rules[rule].block == ctx.block
+                        || self.ir.rules[rule].conditions == ctx.conditions
                     {
-                        *rule
+                        rule
                     } else {
                         let r = Rule {
                             conditions: ctx.conditions.clone(),
                             holds: ctx.holds,
                             scopes: ctx.scopes.clone(),
                             block: ctx.block,
-                            ..self.ir.rules[*rule].clone()
+                            ..self.ir.rules[rule].clone()
                         };
                         match self.ir.rules.last() {
                             Some(l) if l.block == r.block && l.text == r.text => {
@@ -482,8 +536,12 @@ impl Builder<'_> {
                     let mut inner = Ctx {
                         block: self.blocks,
                         top: false,
+                        bare: false,
                         ..ctx.clone()
                     };
+                    if uneven(r, sheet, ctx) {
+                        inner.holds = inner.holds.and(Tri::Unknown);
+                    }
                     match (r.name.as_str(), r.body.is_some()) {
                         ("media" | "supports" | "container", true) => {
                             inner.conditions.push(parse_condition(&r.name, prelude));
@@ -539,6 +597,7 @@ impl Builder<'_> {
                                 text: format!("@scope {}", normalize(prelude)),
                                 terms: None,
                             });
+                            inner.bare = true;
                             self.skip(r.name_span, "@scope limits and proximity");
                             self.items(&r.items, &inner, sheet);
                         }
@@ -643,6 +702,32 @@ impl Builder<'_> {
         self.namespace = namespace;
         self.began = began;
         self.stack.pop();
+    }
+
+    /// The rule for declarations directly in `@scope`, which are for its root.
+    fn scope_rule(&mut self, span: Span, ctx: &Ctx) -> usize {
+        match self.ir.rules.last() {
+            Some(l) if l.block == ctx.block && l.text == SCOPE_ROOT => {
+                return self.ir.rules.len() - 1;
+            }
+            _ => {}
+        }
+        let rule = Rule {
+            source: self.source,
+            text: SCOPE_ROOT.into(),
+            span,
+            // In `@media` and the like, Chromium skips them.
+            selectors: ctx.bare.then(|| vec![scope_root()]),
+            invalid: false,
+            conditions: ctx.conditions.clone(),
+            holds: ctx.holds,
+            layer: Layer::Unlayered,
+            scopes: ctx.scopes.clone(),
+            block: ctx.block,
+            namespace: self.namespace,
+            element: None,
+        };
+        self.push_rule(rule, ctx.layer)
     }
 
     fn push_rule(&mut self, rule: Rule, layer: Option<usize>) -> usize {

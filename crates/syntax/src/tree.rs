@@ -85,14 +85,8 @@ enum Context {
 }
 
 /// At-rules that contain rules when they are not inside a style rule.
-const GROUPS: [&str; 6] = [
-    "media",
-    "supports",
-    "container",
-    "layer",
-    "scope",
-    "starting-style",
-];
+/// Not `@scope`: declarations in it are for its root.
+const GROUPS: [&str; 5] = ["media", "supports", "container", "layer", "starting-style"];
 
 pub fn parse(src: &str) -> Sheet {
     let Lexed {
@@ -406,6 +400,18 @@ mod tests {
         );
         assert_eq!(p("<!-- @import 'x'; --> a{}"), "@import('x'){}[a]{}");
         assert_eq!(p("@layer { <!-- a{} }"), "@layer(){[<!-- a]{}}");
+    }
+
+    #[test]
+    fn scopes_have_declarations() {
+        assert_eq!(
+            p("@scope (.p) { ; color: red; .c { top: 0 } left: 0 }"),
+            "@scope((.p)){color=red;[.c]{top=0;}left=0;}"
+        );
+        assert_eq!(
+            p("@scope (.p) { color: red .c { top: 0 } }"),
+            "@scope((.p)){[color: red .c]{top=0;}}"
+        );
     }
 
     #[test]
