@@ -128,7 +128,8 @@ export default function ubis(options = {}) {
         (followed.has(file) || watched.inputs.some((i) => file === i || file.startsWith(i + sep)));
 
       const followed = new Set();
-      let failed = false;
+      // The message for the overlay, while there is a mistake.
+      let shown = null;
       let timer;
       let queue = Promise.resolve();
       const schedule = () => {
@@ -146,15 +147,23 @@ export default function ubis(options = {}) {
         for (const f of more) followed.add(f);
         server.watcher.add(more);
         if (more.length) schedule();
+        const failed = !!shown;
+        shown = null;
         if (error) {
           const { message, id, loc, plugin } = error;
-          server.ws.send({ type: "error", err: { message, stack: "", id, loc, plugin } });
+          shown = { type: "error", err: { message, stack: "", id, loc, plugin } };
+          // Without a page, Vite would keep it for the next one, even if it
+          // is corrected by then.
+          if (server.ws.clients.size) server.ws.send(shown);
         } else if (failed) {
           // Takes the overlay away even if the output is what it was before.
           server.ws.send({ type: "update", updates: [] });
         }
-        failed = !!error;
       };
+      // Pages that are opened or loaded again while there is a mistake.
+      server.ws.on("connection", (socket) => {
+        if (shown) socket.send(JSON.stringify(shown));
+      });
       server.watcher.on("all", (_, file) => {
         if (relevant(resolve(file))) schedule();
       });

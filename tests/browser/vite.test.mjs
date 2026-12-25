@@ -102,6 +102,38 @@ for (const [name, engine] of Object.entries(engines))
     });
   });
 
+test("a page that is opened later shows the mistakes there are, and no others", async (t) => {
+  const browser = await engines.chromium.launch();
+  t.after(() => browser.close());
+  await until("no page", () => !r.server.ws.clients.size);
+  const css = () => readFileSync(join(react.dir, "src/generated/ubis.css"), "utf8");
+  const said = () => react.lines.filter((l) => /^error .*UB1102/s.test(l)).length;
+  const before = said();
+  writeFileSync(react.recipe, react.source.replace("@variant tone(danger)", "@variant tone(dnager)"));
+  await until("the mistake", () => said() > before);
+  // Not only the first one.
+  for (const _ of [1, 2]) {
+    const { page } = await open(browser, `${r.base}/`);
+    await page.locator("vite-error-overlay").waitFor({ state: "attached", timeout: 5_000 });
+    await page.close();
+  }
+  await until("no page", () => !r.server.ws.clients.size);
+  // Again, so that this mistake is reported while nothing is open.
+  const again = said();
+  writeFileSync(react.recipe, react.source.replace("@variant tone(danger)", "@variant tone(dangre)"));
+  await until("another mistake", () => said() > again);
+  writeFileSync(react.recipe, react.source.replace("#b3261e", "#040506"));
+  await until("its correction", () => css().includes("#040506"));
+  await sleep(300);
+  const { page } = await open(browser, `${r.base}/`);
+  await page.waitForLoadState("networkidle");
+  await sleep(300);
+  assert.equal(await page.locator("vite-error-overlay").count(), 0, "it was corrected before the page was opened");
+  await page.close();
+  writeFileSync(react.recipe, react.source);
+  await until("the original", () => css().includes("#b3261e"));
+});
+
 test("files that appear, settings, and markup are noticed", async () => {
   const css = () => readFileSync(join(react.dir, "src/generated/ubis.css"), "utf8");
   const extra = join(react.dir, "styles/extra.ubis.css");
