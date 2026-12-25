@@ -2,7 +2,9 @@
 
 **The semantic analysis engine for CSS.**
 
-**Make CSS predictable.** Ubis finds, explains, corrects and prevents problems in CSS.
+## Make CSS predictable
+
+Ubis finds, explains, corrects and prevents problems in CSS.
 Any CSS. Any framework. Any project.
 
 **▶ [Open the playground](https://hexplus.github.io/ubis/)**: paste CSS and HTML, click an element, and see which
@@ -42,7 +44,9 @@ What browsers accept was asked of Chromium, Firefox and WebKit. Of mistakes made
 [over 99%](docs/evaluation.md), and it reported nothing there that a browser accepts. "(possible)" means that something
 Ubis cannot see could change the answer; see [what the answers mean](docs/confidence.md).
 
-**Correct it.** `ubis fix` changes a file by itself only where it is proven that browsers show the same. What was probably
+### Correct it
+
+`ubis fix` changes a file by itself only where it is proven that browsers show the same. What was probably
 meant is a suggestion, and waits for you:
 
 ```text
@@ -57,7 +61,9 @@ $ ubis fix --suggested --dry-run
  }
 ```
 
-**Understand it.** Why is this button not red?
+### Understand it
+
+Why is this button not red?
 
 ```text
 $ ubis explain --html index.html --select "#delete" --property background-color
@@ -70,7 +76,9 @@ overridden            background: crimson
     ranks below the one above by source order
 ```
 
-**Change it without surprises.** `ubis impact .btn` lists the rules and the elements that depend on a class.
+### Change it without surprises
+
+`ubis impact .btn` lists the rules and the elements that depend on a class.
 `ubis verify --since main` proves that a changed stylesheet gives every element the same styles, or says what is
 different. In CI, `ubis check --strict --since origin/main` fails only for [new mistakes](docs/checking.md#only-what-is-new).
 
@@ -127,10 +135,14 @@ reported](docs/checking.md#leaving-out-directories). [All settings](docs/languag
 [Compatibility](docs/audit/COMPATIBILITY_MATRIX.md) says exactly what is tested with each.
 [Integration](docs/integration.md) has the steps for editors, CI, build tools and agents.
 
-**VS Code.** In any project, the extension shows findings while you type and corrects them, shows the rules behind a
+### VS Code
+
+In any project, the extension shows findings while you type and corrects them, shows the rules behind a
 class, finds where it is used and renames it everywhere. See [docs/editors.md](docs/editors.md).
 
-**AI agents.** An agent does not see the page. `ubis mcp`, or the command line with `--format json`, answers from the
+### AI agents
+
+An agent does not see the page. `ubis mcp`, or the command line with `--format json`, answers from the
 source what it would otherwise guess. See [docs/agents.md](docs/agents.md).
 
 ## Recipes, if you want them
@@ -162,7 +174,7 @@ The recipe is a class, and so is each variant:
 
 Now combinations that you did not mean are found.
 
-**Variants that exclude each other, and misspelled ones:**
+### Variants that exclude each other, and misspelled ones
 
 ```text
 $ ubis check --markup src
@@ -181,7 +193,9 @@ info[UB4002] (possible): `dnager` is not a modifier here, but resembles one
 Classes from other libraries are left alone. Class strings built at runtime are not judged; the generated
 `classes("button", { tone: "danger" })` is typed for those.
 
-**Components that set the same property.** Here `checkout` combines `button` and `compact`:
+### Components that set the same property
+
+Here `checkout` combines `button` and `compact`:
 
 ```text
 $ ubis check
@@ -194,6 +208,8 @@ warning[UB2102]: undeclared competing writes in `checkout`: `button` and `compac
 ```
 
 Two components on one element that no recipe combines are a warning, too.
+
+### More about recipes
 
 The generated CSS has plain class names and needs no script in the page. `ubis init` writes a configuration and a sample,
 and `ubis compile` the CSS.
@@ -227,12 +243,14 @@ Larger projects can:
 - load recipes with the route that needs them, with `"split": true`. Recipes stay together where loading order
   could change the result.
 
-**With build tools.** `vite-plugin-ubis` compiles on every change, updates the page without losing its state, and shows
+[docs/language.md](docs/language.md) has the whole language and all settings.
+
+### With build tools
+
+`vite-plugin-ubis` compiles on every change, updates the page without losing its state, and shows
 mistakes in Vite's overlay; see [packages/vite](packages/vite/README.md). With others, run `ubis watch` next to the dev
 server and `ubis compile` before a build. [examples/bundlers](examples/bundlers/build.mjs) does it with webpack, Rspack,
 esbuild and PostCSS.
-
-[docs/language.md](docs/language.md) has the whole language and all settings.
 
 ## What it does not do
 
