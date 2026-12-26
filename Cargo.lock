@@ -347,7 +347,7 @@ dependencies = [
 
 [[package]]
 name = "ubis-analysis"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde_json",
  "ubis-cascade",
@@ -356,11 +356,11 @@ dependencies = [
 
 [[package]]
 name = "ubis-cascade"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "ubis-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "clap",
  "serde_json",
@@ -375,7 +375,7 @@ dependencies = [
 
 [[package]]
 name = "ubis-compiler"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde_json",
  "ubis-analysis",
@@ -386,7 +386,7 @@ dependencies = [
 
 [[package]]
 name = "ubis-lsp"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde_json",
  "ubis-analysis",
@@ -397,7 +397,7 @@ dependencies = [
 
 [[package]]
 name = "ubis-markup"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ubis-analysis",
  "ubis-syntax",
@@ -405,7 +405,7 @@ dependencies = [
 
 [[package]]
 name = "ubis-optimizer"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ubis-cascade",
  "ubis-syntax",
@@ -413,7 +413,7 @@ dependencies = [
 
 [[package]]
 name = "ubis-playground"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde_json",
  "ubis-analysis",
@@ -423,7 +423,7 @@ dependencies = [
 
 [[package]]
 name = "ubis-project"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde_json",
  "ubis-analysis",
@@ -436,7 +436,7 @@ dependencies = [
 
 [[package]]
 name = "ubis-syntax"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cssparser",
  "ubis-cascade",
