@@ -26,11 +26,11 @@
 | Rewrites OPT001 to OPT003 with verification | Yes |
 | [`verify`](verifying.md): is a changed stylesheet the same for every element? | Yes; compared with browsers on random stylesheets and changes |
 | [`impact`](impact.md): what depends on a name, a rule, a file or a change | Yes, except for recipes; compared with browsers on random pages |
-| Vite plugin: hot updates, overlay, build errors, `vite build --watch` | Yes; not published |
-| Language server, `ubis lsp`, and a VS Code extension | Yes; not published. See [editors](editors.md) |
+| Vite plugin: hot updates, overlay, build errors, `vite build --watch` | Yes |
+| Language server, `ubis lsp`, and a VS Code extension | Yes; the extension is not published. See [editors](editors.md) |
 | [`mcp`](agents.md): tools for AI agents | Yes; tried with the official TypeScript SDK, not with a particular agent |
 | [Playground](https://hexplus.github.io/ubis/) in the browser | Yes, in the three browsers. One stylesheet and one page; no `prune`, `split` or imports |
-| npm packages with prebuilt programs | The packing works; not published. See [releasing](releasing.md) |
+| npm packages with prebuilt programs | Yes, version 0.1.0; used on Windows, macOS and Linux, and installed from npm on Windows. See [releasing](releasing.md) |
 
 ## Framework support
 
@@ -55,8 +55,8 @@ Windows (Node 26). The VS Code extension is tested on Linux only.
 
 [pages.yml](../.github/workflows/pages.yml) publishes the playground when CI has passed on `main`.
 
-[release.yml](../.github/workflows/release.yml) **has never run**; what was tried by hand is in
-[releasing](releasing.md).
+[release.yml](../.github/workflows/release.yml) compiles and packs a release and tries its packages on Windows, macOS and
+Linux; see [releasing](releasing.md).
 
 ## Known limits
 
@@ -80,9 +80,9 @@ Windows (Node 26). The VS Code extension is tested on Linux only.
 - Classes of CSS Modules are not checked for having no effect, nor for being unused.
 - What browsers discard has been [evaluated](evaluation.md) on published CSS. Which of the other findings people want is not
   known.
-- Nothing is published: no npm packages, no extension, no release.
+- The VS Code extension is not on the Marketplace.
 
 ## Next
 
 1. Development servers and server rendering beyond Vite: Next.js, then Nuxt and SvelteKit.
-2. A first release, for which [releasing](releasing.md) lists what has to be decided.
+2. The VS Code extension on the Marketplace, which needs a [publisher](releasing.md#the-vs-code-extension).

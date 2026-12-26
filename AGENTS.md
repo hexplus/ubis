@@ -94,4 +94,4 @@ sentences. Do not claim what was not tested; say that it was not.
 ## Commits and releases
 
 - Commit, push or publish only when asked to.
-- Nothing is published yet, and package names are placeholders; see [docs/releasing.md](docs/releasing.md).
+- `ubis-cli` and `vite-plugin-ubis` are on npm, the VS Code extension is not published; see [docs/releasing.md](docs/releasing.md).

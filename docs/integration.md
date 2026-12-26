@@ -1,7 +1,7 @@
 # Adding Ubis to a project
 
-Each step works without the others. None needs recipes, and none changes how you write or build CSS. There is no release yet;
-[Get started](../README.md#get-started) says how to install it from the repository.
+Each step works without the others. None needs recipes, and none changes how you write or build CSS. [Get
+started](../README.md#get-started) says how to install Ubis. If it is only in the project, write `npx ubis` for `ubis`.
 
 ## 1. Look
 
@@ -40,14 +40,15 @@ To hear also of what one of your browsers does not have, [name them](diagnostics
 
 ## 3. Keep new mistakes out
 
-In CI, fail only for what a branch adds. The old findings can wait. For GitHub Actions, after a step that puts `ubis` on the
-`PATH`:
+In CI, fail only for what a branch adds. The old findings can wait. For GitHub Actions, with `ubis-cli`
+in the project:
 
 ```yaml
 - uses: actions/checkout@v7
   with:
     fetch-depth: 0
-- run: ubis check --strict --since origin/main
+- run: npm ci
+- run: npx ubis check --strict --since origin/main
 ```
 
 Without git history, [a file of known findings](checking.md#only-what-is-new) does the same. `--format sarif` writes what code

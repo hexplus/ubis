@@ -61,4 +61,4 @@ It was tried with the client of the official TypeScript SDK, version 1.32, and n
 | 2 | It could not run: wrong usage, or a file that cannot be read |
 
 `check`, `fix`, `explain`, `impact`, `verify`, `rename`, `analyze`, `optimize` and `doctor` take `--format json`. The codes
-of [diagnostics](diagnostics.md) are stable. The JSON is not yet promised to stay as it is before a first release.
+of [diagnostics](diagnostics.md) are stable. The JSON is not yet promised to stay as it is.

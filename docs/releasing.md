@@ -1,14 +1,14 @@
 # Releasing
 
-Nothing has been published yet.
+Version 0.1.0 is on npm and in the [releases](https://github.com/hexplus/ubis/releases) on GitHub.
 
-## Before the first release
+| Package | What it is |
+| --- | --- |
+| `ubis-cli` | The command `ubis`. This is what people install |
+| `vite-plugin-ubis` | The Vite plugin |
+| `@hexplus/ubis-cli-<os>-<arch>` | Five packages with the program for one platform each. npm installs the one that fits |
 
-- The npm names `ubis-cli`, `vite-plugin-ubis` and `@hexplus/ubis-cli-<os>-<arch>` were free on 25 December 2026. The
-  programs are in the scope `@hexplus` because npm refused `ubis-cli-win32-x64`: "Package name triggered spam detection".
-  To choose others, change `packages/`, `tools/` and the documents.
-- The VS Code extension needs a publisher on the Marketplace. `hexplus` in
-  `editors/vscode/package.json` is a placeholder.
+The programs are in the scope `@hexplus` because npm refused `ubis-cli-win32-x64`: "Package name triggered spam detection".
 
 ## Steps
 
@@ -17,13 +17,18 @@ Nothing has been published yet.
 2. Push a tag such as `v0.1.0`. The workflow compiles five programs, packs them, unpacks and runs
    the packages on Windows, macOS and Linux, and attaches them to a **draft** release.
 3. Publish the draft.
-4. Download its packages and run `npm publish <file>` for each: the `hexplus-ubis-cli-<os>-<arch>` ones first,
-   then `ubis-cli`, then `vite-plugin-ubis`. A version cannot be published twice, so try the files first.
+4. Download its packages and run `npm publish <file> --access public` for each: the `hexplus-ubis-cli-<os>-<arch>` ones
+   first, then `ubis-cli`, then `vite-plugin-ubis`. A version cannot be published twice, so try the files first. They can
+   take some minutes to appear; until then, npm shows a new package as version `0.0.0-stage`, or not at all.
 5. Change what the documents say about releases: `README.md`, `llms.txt`, `docs/status.md` and this page.
 
-The workflow does not cover the VS Code extension, which has a version of its own. `npm run package` in
-[editors/vscode](../editors/vscode) makes the file to upload. Publish it after `ubis-cli`, because it
-needs that program.
+If GitHub has no free machine with macOS, it cancels the job after 15 minutes. `gh run rerun <id> --failed` starts it again.
+
+## The VS Code extension
+
+It is not published. It needs a publisher on the Marketplace; `hexplus` in `editors/vscode/package.json` is a placeholder.
+The workflow does not cover it, and it has a version of its own. `npm run package` in [editors/vscode](../editors/vscode)
+makes the file to upload. It needs `ubis-cli` of a version that fits.
 
 ## By hand
 

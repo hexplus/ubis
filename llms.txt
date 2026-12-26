@@ -2,7 +2,7 @@
 
 > Ubis finds, explains, corrects and verifies CSS in any project, with any framework: a command-line program with a language server and an MCP server. It reads the source and changes nothing without being asked to. Optionally, components with variants are written as recipes in `.ubis.css` files, which it compiles to ordinary CSS.
 
-It is not a CSS framework: it has no ready-made components and no utility classes. It is not published. The program is built from the repository with `cargo install --path crates/cli` (Rust 1.88 or later).
+It is not a CSS framework: it has no ready-made components and no utility classes. Install it with `npm install --save-dev ubis-cli` (Node 22 or later) and run it as `npx ubis`, or with `npm install --global ubis-cli` as `ubis`, which is how commands are written here. `npx ubis-cli check` runs it once without installing it in the project.
 
 This file is for using Ubis in a project. For work on Ubis itself, read [AGENTS.md](AGENTS.md).
 
