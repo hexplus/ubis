@@ -30,7 +30,7 @@
 | Language server, `ubis lsp`, and a VS Code extension | Yes; the extension is not published. See [editors](editors.md) |
 | [`mcp`](agents.md): tools for AI agents | Yes; tried with the official TypeScript SDK, not with a particular agent |
 | [Playground](https://hexplus.github.io/ubis/) in the browser | Yes, in the three browsers. One stylesheet and one page; no `prune`, `split` or imports |
-| npm packages with prebuilt programs | Yes, version 0.1.0; used on Windows, macOS and Linux, and installed from npm on Windows. See [releasing](releasing.md) |
+| npm packages with prebuilt programs | Yes, version 0.1.1; used on Windows, macOS and Linux, and installed from npm on Windows. See [releasing](releasing.md) |
 
 ## Framework support
 

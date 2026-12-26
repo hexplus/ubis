@@ -1,6 +1,6 @@
 # Releasing
 
-Version 0.1.0 is on npm and in the [releases](https://github.com/hexplus/ubis/releases) on GitHub.
+Version 0.1.1 is on npm and in the [releases](https://github.com/hexplus/ubis/releases) on GitHub.
 
 | Package | What it is |
 | --- | --- |

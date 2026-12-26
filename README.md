@@ -15,7 +15,7 @@ You keep your framework, your styling tools and your files as they are. Ubis is 
 with a language server for editors and [tools for AI agents](#useful-for-ai-agents). It reads the
 source and runs none of your code.
 
-**Status: early.** Version 0.1.0 is the first release. What is described here works and is tested; see
+**Status: early.** Version 0.1.1 is on npm. What is described here works and is tested; see
 [what is ready](#what-is-ready).
 
 ## In a project that you have
@@ -299,7 +299,7 @@ esbuild and PostCSS.
 | webpack, Rspack, esbuild, PostCSS | Tested with one page, built for production, in the same browsers |
 | Nuxt, SvelteKit, SolidJS 2 | Not tested |
 | [Playground](https://hexplus.github.io/ubis/) | Works in the three browsers, for one stylesheet and one page |
-| [npm packages](https://www.npmjs.com/package/ubis-cli): `ubis-cli`, `vite-plugin-ubis` | Version 0.1.0. Tried on Windows, macOS and Linux |
+| [npm packages](https://www.npmjs.com/package/ubis-cli): `ubis-cli`, `vite-plugin-ubis` | Version 0.1.1. Tried on Windows, macOS and Linux |
 | VS Code extension | Works, built from this repository. Not on the Marketplace |
 | Other editors | Can start `ubis lsp`, but none has been tried |
 | `prune` and `split` | Work. Tried on random projects, not on a real one |
