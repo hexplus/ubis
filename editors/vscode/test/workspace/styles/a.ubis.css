@@ -1,0 +1,12 @@
+@tokens color {
+  --ink: #123456;
+}
+
+@recipe btn {
+  @axis tone(plain, danger) default(plain);
+  color: var(--ink);
+
+  @variant tone(danger) {
+    color: red;
+  }
+}

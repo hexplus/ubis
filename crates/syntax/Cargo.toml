@@ -1,0 +1,15 @@
+[package]
+name = "ubis-syntax"
+description = "CSS syntax tree with source spans, and selector/media parsing into the kernel model"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ubis-cascade.workspace = true
+cssparser.workspace = true
+
+[lints]
+workspace = true

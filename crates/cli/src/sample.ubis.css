@@ -1,0 +1,76 @@
+@tokens {
+  --color-primary: #2457d6;
+  --color-primary-hover: #1743b3;
+  --color-on-primary: #fff;
+  --color-surface: #e8ecf5;
+  --color-on-surface: #1b2333;
+  --color-danger: #b3261e;
+  --color-danger-hover: #8c1d18;
+  --radius-md: 0.5rem;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+}
+
+@theme dark (prefers-color-scheme: dark) {
+  --color-surface: #2a3347;
+  --color-on-surface: #e8ecf5;
+}
+
+@recipe button {
+  @axis tone(primary, secondary, danger) default(primary);
+  @axis size(sm, md, lg) default(md);
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  font: inherit;
+
+  @variant tone(primary) {
+    background-color: var(--color-primary);
+    color: var(--color-on-primary);
+
+    &:hover {
+      background-color: var(--color-primary-hover);
+    }
+  }
+
+  @variant tone(secondary) {
+    background-color: var(--color-surface);
+    color: var(--color-on-surface);
+  }
+
+  @variant tone(danger) {
+    background-color: var(--color-danger);
+    color: var(--color-on-primary);
+
+    &:hover {
+      background-color: var(--color-danger-hover);
+    }
+  }
+
+  @variant size(sm) {
+    padding: var(--space-1) var(--space-2);
+  }
+
+  @variant size(md) {
+    padding: var(--space-2) var(--space-4);
+  }
+
+  @variant size(lg) {
+    padding: var(--space-4) var(--space-6);
+  }
+
+  &:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+  }
+}

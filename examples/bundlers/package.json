@@ -1,0 +1,19 @@
+{
+  "name": "example-bundlers",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "styles": "cargo run --quiet --release -p ubis-cli --bin ubis -- compile --strict --input ../styles --out-dir src/generated",
+    "build": "npm run styles && node build.mjs"
+  },
+  "devDependencies": {
+    "@rspack/core": "2.3.7",
+    "css-loader": "7.1.5",
+    "css-minimizer-webpack-plugin": "8.0.0",
+    "cssnano": "10.2.0",
+    "esbuild": "0.28.2",
+    "mini-css-extract-plugin": "2.10.2",
+    "postcss": "8.5.35",
+    "webpack": "5.114.3"
+  }
+}

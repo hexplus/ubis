@@ -1,0 +1,72 @@
+{
+  "name": "Ubis CSS",
+  "scopeName": "source.css.ubis",
+  "patterns": [{ "include": "#directives" }, { "include": "source.css" }],
+  "repository": {
+    "directives": {
+      "patterns": [
+        {
+          "begin": "(@)(recipe|variant|slot|tokens|theme)(?![\\w-])",
+          "beginCaptures": {
+            "0": { "name": "keyword.control.at-rule.ubis.css" },
+            "1": { "name": "punctuation.definition.keyword.css" }
+          },
+          "end": "(?<=})|;|(?=})",
+          "name": "meta.at-rule.ubis.css",
+          "patterns": [
+            {
+              "begin": "{",
+              "beginCaptures": { "0": { "name": "punctuation.section.begin.bracket.curly.css" } },
+              "end": "}",
+              "endCaptures": { "0": { "name": "punctuation.section.end.bracket.curly.css" } },
+              "name": "meta.at-rule.body.css",
+              "patterns": [
+                { "include": "#directives" },
+                { "include": "source.css#rule-list-innards" },
+                { "include": "source.css" }
+              ]
+            },
+            { "include": "#head" }
+          ]
+        },
+        {
+          "begin": "(@)(axis|compose|override)(?![\\w-])",
+          "beginCaptures": {
+            "0": { "name": "keyword.control.at-rule.ubis.css" },
+            "1": { "name": "punctuation.definition.keyword.css" }
+          },
+          "end": ";|(?=[{}])",
+          "endCaptures": { "0": { "name": "punctuation.terminator.rule.css" } },
+          "name": "meta.at-rule.ubis.css",
+          "patterns": [{ "include": "#head" }]
+        }
+      ]
+    },
+    "head": {
+      "patterns": [
+        { "include": "source.css#comment-block" },
+        {
+          "begin": "\\(\\s*(?=[\\w-]+\\s*:)",
+          "end": "\\)",
+          "name": "meta.media.ubis.css",
+          "patterns": [{ "include": "source.css#property-values" }]
+        },
+        {
+          "begin": "([\\w-]+)?(\\()",
+          "beginCaptures": {
+            "1": { "name": "variable.parameter.axis.ubis.css" },
+            "2": { "name": "punctuation.section.function.begin.bracket.round.css" }
+          },
+          "end": "\\)|(?=[{};])",
+          "endCaptures": { "0": { "name": "punctuation.section.function.end.bracket.round.css" } },
+          "patterns": [
+            { "match": "[\\w-]+", "name": "support.constant.property-value.css" },
+            { "match": ",", "name": "punctuation.separator.list.comma.css" }
+          ]
+        },
+        { "match": "[\\w-]+", "name": "entity.other.attribute-name.class.css" },
+        { "match": ",", "name": "punctuation.separator.list.comma.css" }
+      ]
+    }
+  }
+}

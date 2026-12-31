@@ -1,0 +1,12 @@
+{
+  "name": "example-astro",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "styles": "cargo run --quiet --release -p ubis-cli -- compile --strict --input ../styles --out-dir src/generated",
+    "build": "npm run styles && astro build"
+  },
+  "dependencies": {
+    "astro": "7.5.3"
+  }
+}

@@ -1,0 +1,15 @@
+[package]
+name = "ubis-markup"
+description = "Reads the classes of elements in HTML, scripts and components"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ubis-analysis.workspace = true
+ubis-syntax.workspace = true
+
+[lints]
+workspace = true

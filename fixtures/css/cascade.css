@@ -1,0 +1,29 @@
+@charset "utf-8";
+/* Shapes that naive merging gets wrong. */
+@layer reset, theme;
+.a { color: red; margin: 1px 2px }
+.b { color: blue }
+.a { color: red }
+
+.a { margin-left: 5px }
+.b { margin: 0 }
+.a { margin-left: 5px }
+
+.c { color: red; color: oklch(0.6 0.2 30); }
+.c { color: red }
+
+@layer theme { .a { padding: 3px } }
+@layer reset { .a { padding: 9px } .a { padding: 9px } }
+
+@media screen { .b { opacity: 0.5 } .a { opacity: 1 } .b { opacity: 0.5 } }
+@media print { .b { opacity: 0 } }
+@supports (display: grid) { .a.b { display: grid } .a.b { display: grid } }
+
+.a:hover, .b:unknown-thing { color: tan }
+.a { background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'/>"); }
+.a { background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'/>"); }
+.b { &.c { color: green } color: navy }
+.b { color: navy !important }
+.b { color: navy }
+@font-face { font-family: x; src: local("x") }
+@keyframes k { from { opacity: 0 } from { opacity: 0 } }

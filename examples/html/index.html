@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Ubis: plain HTML</title>
+    <link rel="stylesheet" href="generated/ubis.css" />
+  </head>
+  <body>
+    <p>
+      <button id="default" class="button">Default</button>
+      <button id="explicit" class="button primary md">Save</button>
+      <button id="danger" class="button danger lg">Delete</button>
+      <button id="reordered" class="lg danger button">Delete</button>
+      <button id="qualified" class="button tone:danger size:lg">Delete</button>
+      <button id="disabled" class="button" disabled>Disabled</button>
+    </p>
+    <p>
+      <button id="checkout" class="button compact-layout checkout-button compact lg">
+        Check out
+      </button>
+      <!-- Modifiers mean nothing without a recipe. -->
+      <span id="stray" class="danger lg">Not a button</span>
+    </p>
+    <section class="card" data-ubis-theme="dark">
+      <h2 id="header" class="card__header">Dark card</h2>
+      <div class="card__body">A theme can apply to one part of a page.</div>
+    </section>
+  </body>
+</html>

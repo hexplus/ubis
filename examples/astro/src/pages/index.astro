@@ -1,0 +1,23 @@
+---
+import "../generated/ubis.css";
+const tone = "danger";
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Ubis: Astro</title>
+  </head>
+  <body>
+    <button id="static" class="button danger lg">Static</button>
+    <button id="from-server" class:list={["button", tone]}>From the build</button>
+    <button id="dynamic" class="button">Dynamic</button>
+    <button id="set-danger">danger</button>
+    <button id="toggle-size">size</button>
+    <script>
+      const list = document.getElementById("dynamic")!.classList;
+      document.getElementById("set-danger")!.onclick = () => list.add("danger");
+      document.getElementById("toggle-size")!.onclick = () => list.toggle("lg");
+    </script>
+  </body>
+</html>
